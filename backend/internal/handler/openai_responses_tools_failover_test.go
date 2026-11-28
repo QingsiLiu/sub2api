@@ -87,9 +87,15 @@ func TestResponsesSolToolsFailoverExhausted(t *testing.T) {
 			h.maxAccountSwitches = tc.maxSwitches
 			c, rec := newAstraProFailoverContext(t, solToolsTestRequest(tc.stream))
 			if tc.started {
-				_, err := c.Writer.WriteString(": keepalive\n\n")
+				heartbeat := ": keepalive\n\n"
+				c.Writer.Header().Set("Content-Type", "text/event-stream")
+				written, err := c.Writer.WriteString(heartbeat)
 				require.NoError(t, err)
 				c.Writer.Flush()
+				// Use the streaming keepalive producer's byte accounting. Unclassified
+				// bytes are conservatively treated as an already-delivered answer.
+				c.Set("openai_stream_keepalive_bytes", written)
+				require.Equal(t, -1, service.GeiliTextForwardWrittenSize(c))
 			}
 
 			h.Responses(c)
