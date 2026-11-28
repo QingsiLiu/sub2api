@@ -1,6 +1,6 @@
 ## 0.2.26-geili.1（合入官方 v0.2.26）
 
-继承生产 `0.2.21-geili.3` 与 Stage `0.2.25-geili.1`。修复 Chat、Responses、Anthropic 工具调用、流式截断和用量，新增 Codex 图片输入声明、Kimi K3.1 Pro 路由及参考价和可选实际响应模型。Antigravity 耗尽池按上游改为 503/502。工具名只在协议字段还原，正文和工具参数仍按字面输出。保留 Geili 严格透传、持久结算及自然排空，360 份 SQL 与上一候选字节一致。固定 revision `a9baf96bd92e90d48cd3aa104d2d3f1ec62555bd`，镜像 `ghcr.io/qingsiliu/sub2api@sha256:d319e83752cc2ef190a96b78a809faf474dc1bd7c7476bc0a17a5da2129986bd`。前端 3,726 项及构建、后端全仓单测和嵌入编译通过。候选 CI 9 项任务与 13 道门禁通过，逐字节核对全部 360 份迁移。同镜像 Stage 已切蓝色 18480，旧 `.25.1` 自然退出且无 OOM。受控切换 4 项、入口 3 项、身份及 Responses 截断专项 14 项通过。修正三个验收脚本遗留的版本断言后继续同镜像复验，现网仍为 `0.2.21-geili.3`。 [候选 CI](https://github.com/QingsiLiu/sub2api/actions/runs/46164800882) [上游整合记录](.github/geili/upstream-v0.2.26-20261128.md)
+继承生产 `0.2.21-geili.3` 与 Stage `0.2.25-geili.1`。修复 Chat、Responses、Anthropic 工具调用、流式截断和用量，新增 Codex 图片输入声明、Kimi K3.1 Pro 路由及参考价和可选实际响应模型。Antigravity 耗尽池按上游改为 503/502。工具名只在协议字段还原，正文和工具参数仍按字面输出。保留 Geili 严格透传、持久结算及自然排空，360 份 SQL 与上一候选字节一致。固定 revision `a9baf96bd92e90d48cd3aa104d2d3f1ec62555bd`，镜像 `ghcr.io/qingsiliu/sub2api@sha256:d319e83752cc2ef190a96b78a809faf474dc1bd7c7476bc0a17a5da2129986bd`。前端 3,726 项及构建、后端全仓单测和嵌入编译通过。候选 CI 9 项任务与 13 道门禁通过，逐字节核对全部 360 份迁移。同镜像 Stage 已切蓝色 18480，旧 `.25.1` 自然退出且无 OOM。受控切换 4 项、入口 3 项、身份及 Responses 截断专项 14 项通过。三个验收脚本遗留版本断言的原失败保留。修正后同镜像通过 13 组功能 1,240 项、精确计费 60 项及旧版结算交接 41 项。正在执行资源、蓝绿与性能验收，现网仍为 `0.2.21-geili.3`。 [候选 CI](https://github.com/QingsiLiu/sub2api/actions/runs/46164800882) [上游整合记录](.github/geili/upstream-v0.2.26-20261128.md)
 
 ## 0.2.25-geili.1（合入官方 v0.2.25，已切 Stage，性能复测未过）
 
