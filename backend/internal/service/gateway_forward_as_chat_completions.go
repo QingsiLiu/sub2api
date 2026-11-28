@@ -372,7 +372,6 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 	anthState.Model = originalModel
 	ccState := apicompat.NewResponsesEventToChatState()
 	ccState.Model = originalModel
-	toolNameRestorer := newToolNameStreamRestorer(toolNameRewriteFromContext(c))
 
 	var usage ClaudeUsage
 	var firstTokenMs *int
@@ -478,11 +477,8 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 	_, readErr := readAnthropicCompletionGeili(c, resp, s.cfg, mappedModel, true, func(event *apicompat.AnthropicStreamEvent, raw string) error {
 		ccState.IncludeUsage = ccState.IncludeUsage || anthropicChatStreamHasUsage(event, raw)
 
-		toolNameRestorer.restoreParsedEvent(event, processAnthropicEvent)
-		return nil
-	})
-	flushToolNameCarry(c, c.Writer.Written(), toolNameRestorer, func(event *apicompat.AnthropicStreamEvent) {
 		processAnthropicEvent(event)
+		return nil
 	})
 	if readErr != nil {
 		if failure := anthropicCompatFailureGeili(c, readErr); failure != nil {

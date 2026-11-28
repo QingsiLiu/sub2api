@@ -1,6 +1,6 @@
 ## 0.2.26-geili.1（合入官方 v0.2.26）
 
-继承生产 `0.2.21-geili.3` 与 Stage `0.2.25-geili.1`。修复 Chat、Responses、Anthropic 工具调用、流式截断和用量，新增 Codex 图片输入声明、Kimi K3.1 Pro 路由及参考价和可选实际响应模型。Antigravity 耗尽池按上游改为 503/502。保留 Geili 严格透传、持久结算及自然排空，360 份 SQL 与上一候选字节一致。当前为源码候选，等待 CI 固定 revision 和镜像制品，尚未部署。 [上游整合记录](.github/geili/upstream-v0.2.26-20261128.md)
+继承生产 `0.2.21-geili.3` 与 Stage `0.2.25-geili.1`。修复 Chat、Responses、Anthropic 工具调用、流式截断和用量，新增 Codex 图片输入声明、Kimi K3.1 Pro 路由及参考价和可选实际响应模型。Antigravity 耗尽池按上游改为 503/502。工具名只在协议字段还原，正文和工具参数仍按字面输出。保留 Geili 严格透传、持久结算及自然排空，360 份 SQL 与上一候选字节一致。当前为源码候选，等待 CI 固定 revision 和镜像制品，尚未部署。 [上游整合记录](.github/geili/upstream-v0.2.26-20261128.md)
 
 ## 0.2.25-geili.1（合入官方 v0.2.25，已切 Stage，性能复测未过）
 

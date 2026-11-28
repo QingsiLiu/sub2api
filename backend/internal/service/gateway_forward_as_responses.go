@@ -535,7 +535,6 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 	state.Model = originalModel
 	state.PreserveThinkingSignatures = isClaude55SignedThinkingModel(mappedModel)
 	clientToolRestorer := apicompat.NewResponsesClientToolStreamRestorer(clientToolMapping)
-	toolNameRestorer := newToolNameStreamRestorer(toolNameRewriteFromContext(c))
 	var usage ClaudeUsage
 	var firstTokenMs *int
 	firstChunk := true
@@ -649,11 +648,8 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 	// Read Anthropic SSE events
 	// geili hook: transport errors and truncated streams must not be finalized.
 	_, readErr := readAnthropicCompletionGeili(c, resp, s.cfg, mappedModel, true, func(event *apicompat.AnthropicStreamEvent, raw string) error {
-		toolNameRestorer.restoreParsedEvent(event, processEvent)
-		return nil
-	})
-	flushToolNameCarry(c, c.Writer.Written(), toolNameRestorer, func(event *apicompat.AnthropicStreamEvent) {
 		processEvent(event)
+		return nil
 	})
 	if readErr != nil {
 		if failure := anthropicCompatFailureGeili(c, readErr); failure != nil {

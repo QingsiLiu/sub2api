@@ -60,6 +60,26 @@ func TestRestoreToolNamesInBytes_LongestFirst(t *testing.T) {
 	require.Equal(t, `{"content":[{"type":"tool_use","name":"bar"},{"type":"tool_use","name":"foo"}],"text":"abc_12_ext"}`, restored)
 }
 
+func TestRestoreToolNamesInBytes_AnthropicSSEPreservesSplitLiterals(t *testing.T) {
+	mapping := buildToolNameRewriteFromBody([]byte(`{"tools":[{"name":"sessions_list","input_schema":{}}]}`))
+	require.NotNil(t, mapping)
+	frames := []string{
+		`{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","name":"cc_sess_list","input":{}}}`,
+		`{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"literal\":\"cc_sess_"}}`,
+		`{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"list\"}"}}`,
+		`{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"cc_sess_"}}`,
+		`{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"list"}}`,
+	}
+	var stream strings.Builder
+	for _, frame := range frames {
+		require.True(t, gjson.Valid(frame))
+		fmt.Fprintf(&stream, "event: %s\ndata: %s\n\n", gjson.Get(frame, "type").String(), frame)
+	}
+	source := stream.String()
+	want := strings.Replace(source, `"name":"cc_sess_list"`, `"name":"sessions_list"`, 1)
+	require.Equal(t, want, string(restoreToolNamesInBytes([]byte(source), mapping)))
+}
+
 func TestRestoreToolNamesInBytes_StaticPrefixRollback(t *testing.T) {
 	data := []byte(`{"name":"sessions_list","id":"cc_ses_xyz"}`)
 	got := string(restoreToolNamesInBytes(data, nil))
