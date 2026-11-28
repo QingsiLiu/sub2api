@@ -218,6 +218,10 @@ func (s *GatewayService) ForwardAsChatCompletions(
 		return nil, fmt.Errorf("upstream error: %d %s", resp.StatusCode, upstreamMsg)
 	}
 
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 && s.rateLimitService != nil && account.IsAnthropicOAuthOrSetupToken() {
+		s.rateLimitService.UpdateSessionWindow(ctx, account, resp.Header)
+	}
+
 	// 13. Handle normal response
 	// Read Anthropic SSE → convert to Responses events → convert to CC format
 	var result *ForwardResult
@@ -300,6 +304,9 @@ func (s *GatewayService) handleCCBufferedFromAnthropic(
 			CacheCreationInputTokensPresent: true,
 		}
 	}
+	if usage.thinkingTokensPresent {
+		finalResp.Usage.OutputTokensDetails = &apicompat.AnthropicOutputTokensDetails{ThinkingTokens: usage.thinkingTokens}
+	}
 
 	// Chain: Anthropic → Responses → Chat Completions
 	responsesResp := apicompat.AnthropicToResponsesResponse(finalResp)
@@ -365,6 +372,7 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 	anthState.Model = originalModel
 	ccState := apicompat.NewResponsesEventToChatState()
 	ccState.Model = originalModel
+	toolNameRestorer := newToolNameStreamRestorer(toolNameRewriteFromContext(c))
 
 	var usage ClaudeUsage
 	var firstTokenMs *int
@@ -470,8 +478,11 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 	_, readErr := readAnthropicCompletionGeili(c, resp, s.cfg, mappedModel, true, func(event *apicompat.AnthropicStreamEvent, raw string) error {
 		ccState.IncludeUsage = ccState.IncludeUsage || anthropicChatStreamHasUsage(event, raw)
 
-		processAnthropicEvent(event)
+		toolNameRestorer.restoreParsedEvent(event, processAnthropicEvent)
 		return nil
+	})
+	flushToolNameCarry(c, c.Writer.Written(), toolNameRestorer, func(event *apicompat.AnthropicStreamEvent) {
+		processAnthropicEvent(event)
 	})
 	if readErr != nil {
 		if failure := anthropicCompatFailureGeili(c, readErr); failure != nil {
