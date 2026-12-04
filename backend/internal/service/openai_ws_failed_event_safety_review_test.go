@@ -279,7 +279,13 @@ func TestOpenAIGatewayService_Forward_WSv2_StripsSafetyReviewDetailsForHTTPClien
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc, account := newSafetyReviewForwardV2Service(t, tt.frame)
+			events := []string{tt.frame}
+			if tt.clean {
+				// The Geili guard holds pre-output failures for account selection.
+				// A clean terminal after actual output must remain byte-for-byte intact.
+				events = append([]string{`{"type":"response.output_text.delta","delta":"partial","output_index":0}`}, events...)
+			}
+			svc, account := newSafetyReviewForwardV2Service(t, events...)
 			rec := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(rec)
 			c.Request = httptest.NewRequest(http.MethodPost, "/openai/v1/responses", nil)
@@ -289,12 +295,14 @@ func TestOpenAIGatewayService_Forward_WSv2_StripsSafetyReviewDetailsForHTTPClien
 			_, _ = svc.Forward(context.Background(), c, account, []byte(body))
 
 			out := rec.Body.String()
+			if tt.clean {
+				require.Contains(t, out, `"delta":"partial"`)
+				frames := strings.Split(strings.TrimSpace(out), "\n\n")
+				require.Equal(t, tt.frame, strings.TrimPrefix(frames[len(frames)-1], "data: "))
+				return
+			}
 			if tt.stream {
 				out = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(out), "data:"))
-			}
-			if tt.clean {
-				require.Equal(t, tt.frame, out)
-				return
 			}
 			require.NotContains(t, out, "misalignment\"", out)
 			require.NotContains(t, out, "private project summary")
