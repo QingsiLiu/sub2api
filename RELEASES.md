@@ -1,10 +1,12 @@
-## 0.2.27-geili.1（合入官方 v0.2.27，准备验收）
+## 0.2.27-geili.1（合入官方 v0.2.27，已上生产）
 
 继承生产 `0.2.26-geili.1` 固定 revision `a9baf96bd92e90d48cd3aa104d2d3f1ec62555bd`。限流和账号池冷却响应可提供 `Retry-After`，OpenAI Responses 在客户端尚未收到内容时可在同一账号重试一次连接重置。Geili 共享恢复时限、有用量记录时的重放保护和持久结算继续生效。
 
 内容审计可配置排除账号，Codex 可选择显示上游隐藏模式，OpenAI Chat Completions 可启用按 Key 隔离的会话标识。上游更新 Gemini 4 Argon 和 Carbon 的默认参考价格，Geili 既有渠道价格覆盖和余额／订阅倍率继续生效。360 份 SQL 迁移逐字节一致。 [合并记录](.github/geili/upstream-v0.2.27-20261204.md)
 
-候选 revision `4af82a5410c3898548c02114ce7a8c1e588dc342`，镜像 `ghcr.io/qingsiliu/sub2api@sha256:ecb1f2c0b00a8782a8371d4b66971aa3c738aff76e2133912fc04932a9a91a0e`。本地前端测试和构建、后端相关包及 WS 定向复验通过。候选 CI 全部 9 项任务和 13 道门禁通过。同镜像 Stage 蓝绿进行中，现网为 `.26.1`。 [候选 CI](https://github.com/QingsiLiu/sub2api/actions/runs/47281444470)
+固定 revision `4af82a5410c3898548c02114ce7a8c1e588dc342`，镜像 `ghcr.io/qingsiliu/sub2api@sha256:ecb1f2c0b00a8782a8371d4b66971aa3c738aff76e2133912fc04932a9a91a0e`。本地前端测试和构建、后端相关包及 WS 定向复验通过。候选 CI 全部 9 项任务和 13 道门禁通过。同镜像 Stage 13 组 1,240 项、蓝绿、计费、用量和 Go 4 GiB 验收通过。三组实际对照及同镜像校准均达原门槛，早期失败均保留。 [候选 CI](https://github.com/QingsiLiu/sub2api/actions/runs/47281444470)
+
+2026-12-04 19:49:37 AWST，固定镜像平滑切进生产绿色 13105，旧 `.26.1` 于 19:59:39 自然退出 0、无 OOM。连续健康 1,336 次全 200；公网 17、保全 11、结构 8 项通过。新版后台独占、重启 0、Go 4 GiB。360 份生产迁移一致。备份 `/srv/projects/geili-sub2api/.bluegreen/20261204T114932Z-4af82a54`。 [运维报告](https://github.com/QingsiLiu/geili-sub2api/tree/main/docs/reports/upstream-v0227-release-20261204)
 
 ## 0.2.26-geili.1（合入官方 v0.2.26，已上生产）
 
