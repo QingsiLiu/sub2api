@@ -638,7 +638,7 @@ func TestEncryptedWSHTTPBridgeRecoveredSummaryReachesWireGeili(t *testing.T) {
 	require.NoError(t, err)
 	c, _ := encryptedRecoveryContextGeili("bridge-summary")
 	c.Request = c.Request.WithContext(ctx)
-	_, err = svc.proxyOpenAIWSHTTPBridgeTurn(ctx, c, account, "test-token", normalized, len(normalized), "gpt-6-astra", "", "", "", "", 1, func([]byte) error { return nil })
+	_, err = svc.proxyOpenAIWSHTTPBridgeTurn(ctx, c, account, "test-token", normalized, len(normalized), "gpt-6-astra", "", "", "", "", 1, nil, func([]byte) error { return nil })
 	require.NoError(t, err)
 	require.Len(t, upstream.bodies, 1)
 	require.Equal(t, "bridge progress", gjson.GetBytes(upstream.bodies[0], "input.0.summary.0.text").String())
