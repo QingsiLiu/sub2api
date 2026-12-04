@@ -2,7 +2,9 @@
 
 继承生产 `0.2.26-geili.1` 固定 revision `a9baf96bd92e90d48cd3aa104d2d3f1ec62555bd`。限流和账号池冷却响应可提供 `Retry-After`，OpenAI Responses 在客户端尚未收到内容时可在同一账号重试一次连接重置。Geili 共享恢复时限、有用量记录时的重放保护和持久结算继续生效。
 
-内容审计可配置排除账号，Codex 可选择显示上游隐藏模式，OpenAI Chat Completions 可启用按 Key 隔离的会话标识。上游更新 Gemini 4 Argon 和 Carbon 的默认参考价格，Geili 既有渠道价格覆盖和余额／订阅倍率继续生效。360 份 SQL 迁移逐字节一致。候选制品及部署状态待本轮 CI 固定后补记。 [合并记录](.github/geili/upstream-v0.2.27-20261204.md)
+内容审计可配置排除账号，Codex 可选择显示上游隐藏模式，OpenAI Chat Completions 可启用按 Key 隔离的会话标识。上游更新 Gemini 4 Argon 和 Carbon 的默认参考价格，Geili 既有渠道价格覆盖和余额／订阅倍率继续生效。360 份 SQL 迁移逐字节一致。 [合并记录](.github/geili/upstream-v0.2.27-20261204.md)
+
+候选 revision `4af82a5410c3898548c02114ce7a8c1e588dc342`，镜像 `ghcr.io/qingsiliu/sub2api@sha256:ecb1f2c0b00a8782a8371d4b66971aa3c738aff76e2133912fc04932a9a91a0e`。本地前端测试和构建、后端相关包及 WS 定向复验通过。候选 CI 全部 9 项任务和 13 道门禁通过。同镜像 Stage 蓝绿进行中，现网为 `.26.1`。 [候选 CI](https://github.com/QingsiLiu/sub2api/actions/runs/47281444470)
 
 ## 0.2.26-geili.1（合入官方 v0.2.26，已上生产）
 
