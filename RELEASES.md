@@ -1,4 +1,4 @@
-## 0.2.27-geili.2（管理密钥安全防线加固候选，待 Stage 与生产蓝绿验收）
+## 0.2.27-geili.2（管理密钥纵深安全加固，已上生产）
 
 继承生产 `0.2.27-geili.1` 固定 revision `4af82a5410c3898548c02114ce7a8c1e588dc342`。针对机器管理密钥（旧全局 `admin_api_key` 及受限 `adm_sc_*`）补齐四类纵深安全防线，无新增或修改 SQL 迁移（360 份迁移逐字节一致），不改客户路由、计费、倍率与订阅规则：
 
@@ -6,6 +6,10 @@
 - **防止用户 API Key 批量明文拖库与管理员提权**：机器管理密钥访问 `GET /users/:id/api-keys`、`GET /groups/:id/api-keys` 与 `PUT /api-keys/:id` 时自动脱敏返回的用户 Key（`sk-xxxx...xxxx`）；并禁止机器管理密钥创建管理员、将普通用户提升为管理员或修改现有管理员账号的安全属性（密码/邮箱/角色/状态）。浏览器 JWT 管理后台正常使用不受影响。
 - **防止 `base_url` 主机劫持偷密**：机器管理密钥通过单账号更新或批量更新修改存有敏感凭据账号的 `base_url` / `custom_base_url` / `base_urls` 协议、主机或端口时，必须同时重新提交凭据；外部供号受保护账号则对所有调用方（含 JWT）禁止更换 `base_url` 主机。
 - **封堵 S3 与代理管理接口 SSRF**：阻止备份 S3 及异步生图对象存储配置/测试指向环回、云元数据（`169.254.169.254`）、Docker 网桥与 RFC1918 私网；阻止管理员代理创建/编辑/测试指向环回、链路本地及元数据地址。
+
+固定 revision `a0ed423621d059f443e3fbc07033d0bcab68dc95`，镜像 `ghcr.io/qingsiliu/sub2api@sha256:2b057f775edfa8d0b9186dff40c71f37225eef54ba4485e1d07ed4c80c4ea08e`。候选 CI 首轮全部 9 项任务和 13 道门禁通过；同镜像 Stage 40 项安全加固实测、13 组 1,240 项功能、蓝绿 40 项（长 SSE 1,860.914 秒）、计费、旧版交接、用量、Go 4 GiB 与三组 80k 实际性能均首轮达标，同镜像 A/A 校准经第四轮复测达标（前三轮原始失败完整保留，无性能例外）。[候选 CI](https://github.com/QingsiLiu/sub2api/actions/runs/47805445126)
+
+2026-12-08 01:18:45 AWST（UTC `2026-12-07T17:18:45Z`），固定镜像经 canonical 平滑切入生产绿色 13105，旧 `.27.1` 于 01:28:48 自然退出 0、无 OOM。连续健康 1,380 次全 200；公网 17 项（含公网管理口 `x-api-key` 拦截 403）、保全 11 项通过，新版后台独占、重启 0、Go 4 GiB，360 份生产迁移与会话绑定/R2 备份一致。预检备份 `/srv/projects/geili-sub2api/.bluegreen/preflight-20261207T171438Z-a0ed4236`，发布备份 `/srv/projects/geili-sub2api/.bluegreen/20261207T171839Z-a0ed4236`。[运维报告](https://github.com/QingsiLiu/geili-sub2api/tree/main/docs/reports/security-hardening-v0227-v2-20261207)
 
 ## 0.2.27-geili.1（合入官方 v0.2.27，已上生产）
 

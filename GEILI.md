@@ -1,5 +1,7 @@
 # Geili fork 维护约定
 
+- 2026-12-08 生产固定 `0.2.27-geili.2`／`a0ed423621d059f443e3fbc07033d0bcab68dc95`／`sha256:2b057f775edfa8d0b9186dff40c71f37225eef54ba4485e1d07ed4c80c4ea08e`。同 Stage 镜像完成蓝绿发布与旧版自然排空；Go 4 GiB、360 份迁移，安全 40 项、功能 1,240 项、三组实际对照和同镜像校准均过原阈值。详见 RELEASES.md。
+
 - 2026-12-04 生产固定 `0.2.27-geili.1`／`4af82a5410c3898548c02114ce7a8c1e588dc342`／`sha256:ecb1f2c0b00a8782a8371d4b66971aa3c738aff76e2133912fc04932a9a91a0e`。同 Stage 镜像完成蓝绿发布，旧版自然排空。Go 4 GiB、360 份迁移，三组实际对照和同镜像校准均过原阈值。详见 RELEASES.md。
 
 - 2026-12-01 生产固定 `0.2.26-geili.1`／`a9baf96bd92e90d48cd3aa104d2d3f1ec62555bd`／`sha256:d319e83752cc2ef190a96b78a809faf474dc1bd7c7476bc0a17a5da2129986bd`。同 Stage 镜像完成蓝绿发布和旧版自然排空。Go 4 GiB，360 份迁移，三组实际对照过原阈值，仅本次同镜像校准有限例外。详见 RELEASES.md。
