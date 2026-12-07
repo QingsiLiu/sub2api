@@ -28,7 +28,8 @@ func WithMachineAdminAuthGeili(ctx context.Context) context.Context {
 	return context.WithValue(ctx, machineAdminAuthContextKeyGeili{}, true)
 }
 
-func isMachineAdminAuthGeili(ctx context.Context) bool {
+// IsMachineAdminAuthGeili reports whether ctx came from a machine admin API key.
+func IsMachineAdminAuthGeili(ctx context.Context) bool {
 	if ctx == nil {
 		return false
 	}
@@ -44,7 +45,7 @@ var accountBaseURLCredentialFieldsGeili = []string{"base_url", "custom_base_url"
 // Path-only changes on the same scheme/host/port and edits that do not change
 // the destination host remain permitted.
 func protectAccountBaseURLChangeGeili(ctx context.Context, existing, incoming map[string]any) error {
-	if !isMachineAdminAuthGeili(ctx) {
+	if !IsMachineAdminAuthGeili(ctx) {
 		return nil
 	}
 	if len(incoming) == 0 || len(existing) == 0 {

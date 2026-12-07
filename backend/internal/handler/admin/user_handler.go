@@ -293,6 +293,10 @@ func (h *UserHandler) Create(c *gin.Context) {
 		return
 	}
 
+	// geili hook: machine admin keys may never create admin users even when step-up is disabled.
+	if rejectMachineAdminCreateRoleGeili(c, req.Role) {
+		return
+	}
 	// 创建管理员账号属权限敏感操作：需最近完成 step-up 2FA 验证。
 	if req.Role == service.RoleAdmin {
 		if !middleware.EnforceStepUp(c, h.totpService, h.userService, h.settingService) {
@@ -336,6 +340,10 @@ func (h *UserHandler) Update(c *gin.Context) {
 		return
 	}
 
+	// geili hook: machine admin keys cannot promote to admin or alter admin account credentials/status.
+	if rejectMachineAdminPrivilegeChangeGeili(c, h, userID, &req) {
+		return
+	}
 	// 防锁死保护：管理员不能把自己降级为普通用户(单管理员场景下会失去后台访问权)。
 	// 与既有"不能禁用/删除 admin"保护一致。降级其他管理员仍然允许。
 	if req.Role != "" && req.Role != service.RoleAdmin && userID == getAdminIDFromContext(c) {
@@ -458,7 +466,10 @@ func (h *UserHandler) GetUserAPIKeys(c *gin.Context) {
 
 	out := make([]dto.APIKey, 0, len(keys))
 	for i := range keys {
-		out = append(out, *dto.APIKeyFromService(&keys[i]))
+		item := *dto.APIKeyFromService(&keys[i])
+		// geili hook: never expose plaintext user sk-* keys to machine admin API keys.
+		redactAdminAPIKeyForMachineGeili(c, &item)
+		out = append(out, item)
 	}
 	response.Paginated(c, out, total, page, pageSize)
 }

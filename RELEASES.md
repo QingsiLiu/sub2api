@@ -1,3 +1,12 @@
+## 0.2.27-geili.2（管理密钥安全防线加固候选，待 Stage 与生产蓝绿验收）
+
+继承生产 `0.2.27-geili.1` 固定 revision `4af82a5410c3898548c02114ce7a8c1e588dc342`。针对机器管理密钥（旧全局 `admin_api_key` 及受限 `adm_sc_*`）补齐四类纵深安全防线，无新增或修改 SQL 迁移（360 份迁移逐字节一致），不改客户路由、计费、倍率与订阅规则：
+
+- **高危管理接口强制要求真人 JWT 会话**：无论 `step_up_enabled` 开关是否开启，强制禁止机器管理密钥调用明文导出（`GET /accounts/data`、`GET /proxies/data`）、整库备份下载/恢复（`GET /backups/:id/download-url`、`POST /backups/:id/restore`）、本地插件上传/启停/配置/测试（`/plugins/*`）及服务重启（`POST /system/restart`，并补齐 `stepUpAuth`）。
+- **防止用户 API Key 批量明文拖库与管理员提权**：机器管理密钥访问 `GET /users/:id/api-keys`、`GET /groups/:id/api-keys` 与 `PUT /api-keys/:id` 时自动脱敏返回的用户 Key（`sk-xxxx...xxxx`）；并禁止机器管理密钥创建管理员、将普通用户提升为管理员或修改现有管理员账号的安全属性（密码/邮箱/角色/状态）。浏览器 JWT 管理后台正常使用不受影响。
+- **防止 `base_url` 主机劫持偷密**：机器管理密钥通过单账号更新或批量更新修改存有敏感凭据账号的 `base_url` / `custom_base_url` / `base_urls` 协议、主机或端口时，必须同时重新提交凭据；外部供号受保护账号则对所有调用方（含 JWT）禁止更换 `base_url` 主机。
+- **封堵 S3 与代理管理接口 SSRF**：阻止备份 S3 及异步生图对象存储配置/测试指向环回、云元数据（`169.254.169.254`）、Docker 网桥与 RFC1918 私网；阻止管理员代理创建/编辑/测试指向环回、链路本地及元数据地址。
+
 ## 0.2.27-geili.1（合入官方 v0.2.27，已上生产）
 
 继承生产 `0.2.26-geili.1` 固定 revision `a9baf96bd92e90d48cd3aa104d2d3f1ec62555bd`。限流和账号池冷却响应可提供 `Retry-After`，OpenAI Responses 在客户端尚未收到内容时可在同一账号重试一次连接重置。Geili 共享恢复时限、有用量记录时的重放保护和持久结算继续生效。

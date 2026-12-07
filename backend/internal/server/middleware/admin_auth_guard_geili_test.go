@@ -62,6 +62,12 @@ func TestAdminAPIKeyBlockedOnHighRiskEndpointsGeili(t *testing.T) {
 	router.GET("/api/v1/admin/backups/:id/download-url", okHandler)
 	router.POST("/api/v1/admin/backups/:id/restore", okHandler)
 	router.POST("/api/v1/admin/system/restart", okHandler)
+	router.POST("/api/v1/admin/plugins/upload", okHandler)
+	router.POST("/api/v1/admin/plugins/:id/enable", okHandler)
+	router.POST("/api/v1/admin/plugins/:id/disable", okHandler)
+	router.DELETE("/api/v1/admin/plugins/:id", okHandler)
+	router.PUT("/api/v1/admin/plugins/:id/config", okHandler)
+	router.POST("/api/v1/admin/plugins/:id/test", okHandler)
 	router.GET("/api/v1/admin/dashboard/stats", okHandler)
 
 	blockedCases := []struct {
@@ -73,6 +79,12 @@ func TestAdminAPIKeyBlockedOnHighRiskEndpointsGeili(t *testing.T) {
 		{http.MethodGet, "/api/v1/admin/backups/b1/download-url"},
 		{http.MethodPost, "/api/v1/admin/backups/b1/restore"},
 		{http.MethodPost, "/api/v1/admin/system/restart"},
+		{http.MethodPost, "/api/v1/admin/plugins/upload"},
+		{http.MethodPost, "/api/v1/admin/plugins/p1/enable"},
+		{http.MethodPost, "/api/v1/admin/plugins/p1/disable"},
+		{http.MethodDelete, "/api/v1/admin/plugins/p1"},
+		{http.MethodPut, "/api/v1/admin/plugins/p1/config"},
+		{http.MethodPost, "/api/v1/admin/plugins/p1/test"},
 	}
 
 	for _, tc := range blockedCases {

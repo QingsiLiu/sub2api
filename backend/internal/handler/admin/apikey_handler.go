@@ -71,13 +71,17 @@ func (h *AdminAPIKeyHandler) UpdateGroup(c *gin.Context) {
 		result.APIKey = resetKey
 	}
 
+	apiKeyDTO := dto.APIKeyFromService(result.APIKey)
+	// geili hook: never expose plaintext user sk-* keys to machine admin API keys.
+	redactAdminAPIKeyForMachineGeili(c, apiKeyDTO)
+
 	resp := struct {
 		APIKey                 *dto.APIKey `json:"api_key"`
 		AutoGrantedGroupAccess bool        `json:"auto_granted_group_access"`
 		GrantedGroupID         *int64      `json:"granted_group_id,omitempty"`
 		GrantedGroupName       string      `json:"granted_group_name,omitempty"`
 	}{
-		APIKey:                 dto.APIKeyFromService(result.APIKey),
+		APIKey:                 apiKeyDTO,
 		AutoGrantedGroupAccess: result.AutoGrantedGroupAccess,
 		GrantedGroupID:         result.GrantedGroupID,
 		GrantedGroupName:       result.GrantedGroupName,

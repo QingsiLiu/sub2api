@@ -1016,7 +1016,10 @@ func (h *GroupHandler) GetGroupAPIKeys(c *gin.Context) {
 
 	outKeys := make([]dto.APIKey, 0, len(keys))
 	for i := range keys {
-		outKeys = append(outKeys, *dto.APIKeyFromService(&keys[i]))
+		item := *dto.APIKeyFromService(&keys[i])
+		// geili hook: never expose plaintext user sk-* keys to machine admin API keys.
+		redactAdminAPIKeyForMachineGeili(c, &item)
+		outKeys = append(outKeys, item)
 	}
 	response.Paginated(c, outKeys, total, page, pageSize)
 }
