@@ -54,8 +54,9 @@ func adminAuth(
 				authenticateScopedAdminRequest(c, apiKey, settingService, userService, auditService)
 				return
 			}
-			if strings.Contains(c.FullPath(), "/settings/admin-api-key") {
-				AbortWithError(c, 403, "FORBIDDEN", "仅 JWT 管理员可管理密钥")
+			// geili hook: high-risk credential export, backup download/restore, and restart endpoints always require a human JWT session.
+			if isAdminAPIKeyForbiddenPathGeili(c.Request.Method, c.FullPath()) {
+				AbortWithError(c, 403, "FORBIDDEN", "仅 JWT 管理员可执行该高危操作")
 				recordAdminKeyRequest(c, auditService, nil)
 				return
 			}
@@ -161,6 +162,8 @@ func validateAdminAPIKey(
 	c.Set(string(ContextKeyUserRole), admin.Role)
 	c.Set(ContextKeyAuthEmail, admin.Email)
 	c.Set("auth_method", "admin_api_key")
+	// geili hook: tag machine admin credentials for service-layer anti-exfiltration guards.
+	c.Request = c.Request.WithContext(service.WithMachineAdminAuthGeili(c.Request.Context()))
 	return true
 }
 
@@ -249,13 +252,15 @@ func authenticateScopedAdminRequest(c *gin.Context, key string, settings *servic
 		return
 	}
 	principal := &adminaccess.Principal{KeyID: item.ID, KeyName: item.Name, CreatorID: item.CreatedBy, Policy: item.Policy}
-	c.Request = c.Request.WithContext(adminaccess.WithPrincipal(c.Request.Context(), principal))
+	// geili hook: tag machine admin credentials for service-layer anti-exfiltration guards.
+	c.Request = c.Request.WithContext(service.WithMachineAdminAuthGeili(adminaccess.WithPrincipal(c.Request.Context(), principal)))
 	c.Set(string(ContextKeyUser), AuthSubject{UserID: user.ID, Concurrency: user.Concurrency})
 	c.Set(string(ContextKeyUserRole), user.Role)
 	c.Set(ContextKeyAuthEmail, user.Email)
 	c.Set("auth_method", service.AuditAuthMethodAdminAPIKey)
 	c.Set(auditCtxKeySkip, true)
-	if strings.Contains(c.FullPath(), "/settings/admin-api-key") || !adminaccess.RouteAllowed(item.Policy, c.Request.Method, c.FullPath()) {
+	// geili hook: even full-access scoped admin keys cannot invoke high-risk export/restore/restart endpoints.
+	if isAdminAPIKeyForbiddenPathGeili(c.Request.Method, c.FullPath()) || !adminaccess.RouteAllowed(item.Policy, c.Request.Method, c.FullPath()) {
 		c.Set("admin_key_denial_reason", "permission_denied")
 		AbortWithError(c, 403, "FORBIDDEN", "管理密钥未获此操作权限")
 		return

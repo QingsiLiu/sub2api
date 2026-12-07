@@ -398,6 +398,10 @@ func (s *BackupService) GetS3Config(ctx context.Context) (*BackupS3Config, error
 }
 
 func (s *BackupService) UpdateS3Config(ctx context.Context, cfg BackupS3Config) (*BackupS3Config, error) {
+	// geili hook: block private/loopback/metadata SSRF targets in S3 endpoint.
+	if err := validateS3EndpointGeili(cfg.Endpoint); err != nil {
+		return nil, err
+	}
 	// 如果没提供 secret，保留原有值。loadS3Config 会解密，所以这里拿到的是明文，
 	// 和调用方新填的 secret 一样，都必须走下面的加密再落库。
 	if cfg.SecretAccessKey == "" {
@@ -443,6 +447,10 @@ func (s *BackupService) UpdateS3Config(ctx context.Context, cfg BackupS3Config) 
 }
 
 func (s *BackupService) TestS3Connection(ctx context.Context, cfg BackupS3Config) error {
+	// geili hook: block private/loopback/metadata SSRF targets before probing S3.
+	if err := validateS3EndpointGeili(cfg.Endpoint); err != nil {
+		return err
+	}
 	// 如果没提供 secret，用已保存的
 	if cfg.SecretAccessKey == "" {
 		old, _ := s.loadS3Config(ctx)

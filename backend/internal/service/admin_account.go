@@ -618,6 +618,10 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 	if err := protectSubmissionCredentialUpdate(ctx, s.accountRepo, account, input); err != nil {
 		return nil, err
 	}
+	// geili hook: changing base_url host while reusing stored secrets via machine admin key requires re-entering credentials.
+	if err := protectAccountBaseURLChangeGeili(ctx, account.Credentials, input.Credentials); err != nil {
+		return nil, err
+	}
 	if account.Platform == PlatformTypeSafe && input.Type != "" && input.Type != AccountTypeAPIKey {
 		return nil, errors.New("typesafe accounts only support apikey credentials")
 	}
@@ -1106,6 +1110,12 @@ func (s *adminServiceImpl) BulkUpdateAccounts(ctx context.Context, input *BulkUp
 			if acc != nil && acc.IsCredentialShadow() {
 				return nil, infraerrors.Newf(http.StatusBadRequest, "SPARK_SHADOW_NO_CREDENTIALS",
 					"spark shadow account %d cannot hold credentials; manage credentials on the parent account", acc.ID)
+			}
+			// geili hook: bulk credential edits also cannot redirect base_url host via machine admin key without re-entering credentials.
+			if acc != nil {
+				if err := protectAccountBaseURLChangeGeili(ctx, acc.Credentials, input.Credentials); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}

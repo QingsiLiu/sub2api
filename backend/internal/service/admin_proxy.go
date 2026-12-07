@@ -71,6 +71,10 @@ func (s *adminServiceImpl) CreateProxy(ctx context.Context, input *CreateProxyIn
 	if input.ExpiryWarnDays < 0 {
 		return nil, infraerrors.BadRequest("PROXY_WARN_DAYS_INVALID", "expiry_warn_days must be >= 0")
 	}
+	// geili hook: block loopback/link-local/metadata SSRF targets in admin proxy creation.
+	if err := validateAdminProxyHostGeili(input.Host); err != nil {
+		return nil, err
+	}
 
 	proxy := &Proxy{
 		Name:           input.Name,
@@ -133,6 +137,10 @@ func (s *adminServiceImpl) UpdateProxy(ctx context.Context, id int64, input *Upd
 		proxy.Protocol = input.Protocol
 	}
 	if input.Host != "" {
+		// geili hook: block loopback/link-local/metadata SSRF targets in admin proxy edits.
+		if err := validateAdminProxyHostGeili(input.Host); err != nil {
+			return nil, err
+		}
 		proxy.Host = input.Host
 	}
 	if input.Port != 0 {
@@ -219,6 +227,10 @@ func (s *adminServiceImpl) CheckProxyExists(ctx context.Context, host string, po
 func (s *adminServiceImpl) TestProxy(ctx context.Context, id int64) (*ProxyTestResult, error) {
 	proxy, err := s.proxyRepo.GetByID(ctx, id)
 	if err != nil {
+		return nil, err
+	}
+	// geili hook: block loopback/link-local/metadata SSRF targets before probing proxy.
+	if err := validateAdminProxyHostGeili(proxy.Host); err != nil {
 		return nil, err
 	}
 

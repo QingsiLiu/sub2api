@@ -110,6 +110,9 @@ func protectSubmissionCredentialUpdate(ctx context.Context, repo AccountReposito
 			changed = true
 		}
 	}
+	if !changed && len(input.Credentials) > 0 && hasAccountBaseURLOriginChangeGeili(account.Credentials, input.Credentials) {
+		changed = true
+	}
 	if !changed {
 		return nil
 	}
