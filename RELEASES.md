@@ -1,10 +1,14 @@
-## 0.2.28-geili.2（合入官方 v0.2.28 + Gemini 4 xhigh + 异步生图 S3 缓存刷新与延后扣费，验收中）
+## 0.2.28-geili.2（合入官方 v0.2.28 + Gemini 4 xhigh + 异步生图 S3 缓存刷新与延后扣费，已上生产）
 
 继承生产 `0.2.27-geili.2` 固定 revision `a0ed423621d059f443e3fbc07033d0bcab68dc95` 与 `0.2.28-geili.1`（`370d450b43b6c9318bc7270d189931a4acda0618`）的官方 `v0.2.28` 合并基线（保留全部 360 份生产 SQL 迁移并新增官方 `243_ollama_cloud_channel_monitor_provider.sql`，共 361 份迁移；完整保留管理密钥纵深安全防线、持久唯一结算、独立订阅与自然排空，详见[上游合并记录](.github/geili/upstream-v0.2.28-20261208.md)），并包含以下三项线上问题修复：
 
 - **Gemini 4 Neon / Hydrogen `xhigh` 推理强度识别与定价补齐**：修复 `reasoning_effort="xhigh"` / `reasoning.effort="xhigh"` 在 Gemini 兼容转发与档位别名计费中的识别与映射。
 - **保存备份 S3 配置时自动刷新异步生图对象存储缓存**：`BackupService.UpdateS3Config` 保存成功后触发 `OnS3ConfigUpdated` 回调自动调用 `ImageStorageSettingService.Invalidate()`，避免开启“复用备份 S3”时进程残留过期凭证缓存。
 - **异步生图延后至对象存储转存成功后再提交扣费**：新增 `ImageTaskService.CompleteWithOutcome` 与请求级 `deferredUsageRecord`，异步生图（OpenAI 与 Grok 路径，兼容持久结算与队列模式）仅在 R2 转存成功且任务以 `completed` 落盘后才提交扣费；转存失败、非法响应或落盘失败时直接放弃扣费并立即释放在途余额预留，不影响同步生图与文本热路径。
+
+固定 revision `c89b56fc493d094151afc7457447a5a52500c524`，镜像 `ghcr.io/qingsiliu/sub2api@sha256:333101f1fcb610412ee3e42273b2eb99bc6fd0b73977fec78686e2291e7fa0fc`。候选 CI 首轮全部 9 项任务和 13 道门禁通过；同镜像 Stage 40 项安全加固实测、17 项三项修复端到端实测、13 组 1,239 项功能、蓝绿 40 项（长 SSE 2,066.906 秒）、计费、旧版交接、用量、Go 4 GiB 与三组 80k 实际性能（重叠 −11.281 ms、直接 Chat 复测 −36.913 ms、默认转发 −4.128 ms）全部达标，同镜像 A/A 校准经第五轮复测达标（−3.673 ms／1.012827，前四轮原始失败完整保留，无性能例外）。[候选 CI](https://github.com/QingsiLiu/sub2api/actions/runs/48009370116)
+
+2026-12-09 00:32:59 AWST（UTC `2026-12-08T16:32:59Z`），固定镜像经 canonical 平滑切入生产蓝色 13103，旧 `.27.2` 于 00:43:00 自然退出 0、无 OOM。连续健康 1,425 次全 200；公网 17 项（含公网管理口 `x-api-key` 拦截 403）、保全 11 项通过，新版后台独占、重启 0、Go 4 GiB，361 份生产迁移与会话绑定/R2 备份/异步生图存储一致。预检备份 `/srv/projects/geili-sub2api/.bluegreen/preflight-20261208T161928Z-c89b56fc`，发布备份 `/srv/projects/geili-sub2api/.bluegreen/20261208T163253Z-c89b56fc`。[运维报告](https://github.com/QingsiLiu/geili-sub2api/tree/main/docs/reports/upstream-v0228-v2-release-20261208)
 
 ## 0.2.27-geili.2（管理密钥纵深安全加固，已上生产）
 
