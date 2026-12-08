@@ -71,13 +71,18 @@ func NewImageStorageSettingService(
 	factory ImageStorageFactory,
 	fallback config.ImageStorageConfig,
 ) *ImageStorageSettingService {
-	return &ImageStorageSettingService{
+	svc := &ImageStorageSettingService{
 		settingRepo: settingRepo,
 		encryptor:   encryptor,
 		backup:      backup,
 		factory:     factory,
 		fallback:    fallback,
 	}
+	// geili hook: invalidate cached uploader whenever shared backup S3 settings change.
+	if backup != nil {
+		backup.OnS3ConfigUpdated(svc.Invalidate)
+	}
+	return svc
 }
 
 // Resolver 返回可注入 ImageTaskService 的解析函数。

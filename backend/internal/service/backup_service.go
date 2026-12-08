@@ -170,9 +170,10 @@ type BackupService struct {
 	backingUp bool
 	restoring bool
 
-	storeMu sync.Mutex // 保护 store/s3Cfg 缓存
-	store   BackupObjectStore
-	s3Cfg   *BackupS3Config
+	storeMu     sync.Mutex // 保护 store/s3Cfg/onS3Updated 缓存与回调
+	store       BackupObjectStore
+	s3Cfg       *BackupS3Config
+	onS3Updated []func() // geili hook: notify dependent caches (e.g. reused image storage) on S3 config save
 
 	recordsMu sync.Mutex // 保护 records 的 load/save 操作
 
@@ -436,14 +437,33 @@ func (s *BackupService) UpdateS3Config(ctx context.Context, cfg BackupS3Config) 
 		return nil, fmt.Errorf("save s3 config: %w", err)
 	}
 
-	// 清除缓存的 S3 客户端
+	// 清除缓存的 S3 客户端并通知依赖该配置的缓存（如复用备份 S3 的异步生图存储）。
 	s.storeMu.Lock()
 	s.store = nil
 	s.s3Cfg = nil
+	var callbacks []func()
+	if len(s.onS3Updated) > 0 {
+		callbacks = make([]func(), len(s.onS3Updated))
+		copy(callbacks, s.onS3Updated)
+	}
 	s.storeMu.Unlock()
+	for _, fn := range callbacks {
+		fn()
+	}
 
 	cfg.SecretAccessKey = ""
 	return &cfg, nil
+}
+
+// OnS3ConfigUpdated registers a listener invoked after UpdateS3Config persists
+// new S3 settings and clears the backup client cache.
+func (s *BackupService) OnS3ConfigUpdated(fn func()) {
+	if s == nil || fn == nil {
+		return
+	}
+	s.storeMu.Lock()
+	s.onS3Updated = append(s.onS3Updated, fn)
+	s.storeMu.Unlock()
 }
 
 func (s *BackupService) TestS3Connection(ctx context.Context, cfg BackupS3Config) error {
