@@ -37,6 +37,7 @@ func TestGeminiThinkingLevelFromBody(t *testing.T) {
 		{"budget 24576", `{"generationConfig":{"thinkingConfig":{"thinkingBudget":24576}}}`, "high"},
 		{"thinkingLevel wins over budget", `{"generationConfig":{"thinkingConfig":{"thinkingBudget":24576,"thinkingLevel":"low"}}}`, "low"},
 		{"thinkingLevel medium", `{"generationConfig":{"thinkingConfig":{"thinkingLevel":"MEDIUM"}}}`, "medium"},
+		{"thinkingLevel xhigh", `{"generationConfig":{"thinkingConfig":{"thinkingLevel":"XHIGH"}}}`, "xhigh"},
 		{"invalid json", `{"generationConfig":`, "high"},
 	}
 	for _, tt := range tests {
@@ -80,6 +81,14 @@ func TestResolveGeminiThinkingVariant(t *testing.T) {
 		// gemini-3.6/3.7/3.8-flash 的四个变体会被 resolveModelMapping 自动补齐（存量显式映射账号的兼容透传）。
 		{"injected default variants are usable", catalog, "gemini-3.6-flash", budget("1000"), "gemini-3.6-flash-low", true},
 		{"already suffixed: untouched", catalog, "gemini-3.8-flash-low", budget("-1"), "", false},
+		{"already xhigh suffixed: untouched", map[string]string{"gemini-4-neon-xhigh": "gemini-4-neon-xhigh"}, "gemini-4-neon-xhigh", []byte(`{"generationConfig":{"thinkingConfig":{"thinkingLevel":"XHIGH"}}}`), "", false},
+		{"xhigh level picks -xhigh when present", map[string]string{
+			"gemini-4-neon-high":  "gemini-4-neon-high",
+			"gemini-4-neon-xhigh": "gemini-4-neon-xhigh",
+		}, "gemini-4-neon", []byte(`{"generationConfig":{"thinkingConfig":{"thinkingLevel":"XHIGH"}}}`), "gemini-4-neon-xhigh", true},
+		{"xhigh level degrades to -high when -xhigh absent", map[string]string{
+			"gemini-4-neon-high": "gemini-4-neon-high",
+		}, "gemini-4-neon", []byte(`{"generationConfig":{"thinkingConfig":{"thinkingLevel":"XHIGH"}}}`), "gemini-4-neon-high", true},
 		{"bare name explicitly mapped: untouched", catalog, "gemini-2.5-flash", budget("-1"), "", false},
 		{"no variants in mapping: untouched", catalog, "gemini-9.9-flash", budget("-1"), "", false},
 		{"non-gemini model: untouched", catalog, "claude-sonnet-4-6", budget("-1"), "", false},

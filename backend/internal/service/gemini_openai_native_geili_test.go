@@ -357,7 +357,12 @@ func TestGeminiOpenAIThinkingModelCapabilities(t *testing.T) {
 		level         string
 		budget        int64
 	}{
-		{"gemini-3-pro-preview", "medium", false, "", 0}, {"gemini-3-pro-preview", "high", true, "HIGH", 0}, {"gemini-3.1-pro-preview", "medium", true, "MEDIUM", 0}, {"gemini-3-flash-preview", "minimal", true, "MINIMAL", 0}, {"gemini-4-argon", "low", true, "LOW", 0}, {"gemini-4-argon", "medium", true, "MEDIUM", 0}, {"gemini-4-argon", "high", true, "HIGH", 0}, {"gemini-4-argon", "minimal", false, "", 0}, {"argon", "high", false, "", 0}, {"gemini-2.5-pro", "none", false, "", 0}, {"gemini-2.5-pro", "medium", true, "", 4096},
+		{"gemini-3-pro-preview", "medium", false, "", 0}, {"gemini-3-pro-preview", "high", true, "HIGH", 0}, {"gemini-3.1-pro-preview", "medium", true, "MEDIUM", 0}, {"gemini-3-flash-preview", "minimal", true, "MINIMAL", 0},
+		{"gemini-4-argon", "low", true, "LOW", 0}, {"gemini-4-argon", "medium", true, "MEDIUM", 0}, {"gemini-4-argon", "high", true, "HIGH", 0}, {"gemini-4-argon", "xhigh", false, "", 0}, {"gemini-4-argon", "minimal", false, "", 0},
+		{"gemini-4-carbon", "low", true, "LOW", 0}, {"gemini-4-carbon", "medium", true, "MEDIUM", 0}, {"gemini-4-carbon", "high", true, "HIGH", 0}, {"gemini-4-carbon", "xhigh", false, "", 0}, {"gemini-4-carbon", "minimal", false, "", 0},
+		{"gemini-4-hydrogen", "low", true, "LOW", 0}, {"gemini-4-hydrogen", "medium", true, "MEDIUM", 0}, {"gemini-4-hydrogen", "high", true, "HIGH", 0}, {"gemini-4-hydrogen", "xhigh", true, "XHIGH", 0}, {"gemini-4-hydrogen", "minimal", false, "", 0},
+		{"gemini-4-neon", "low", true, "LOW", 0}, {"gemini-4-neon", "medium", true, "MEDIUM", 0}, {"gemini-4-neon", "high", true, "HIGH", 0}, {"gemini-4-neon", "xhigh", true, "XHIGH", 0}, {"models/gemini-4-neon", "xhigh", true, "XHIGH", 0}, {"gemini-4-neon", "minimal", false, "", 0},
+		{"argon", "high", false, "", 0}, {"gemini-2.5-pro", "none", false, "", 0}, {"gemini-2.5-pro", "medium", true, "", 4096},
 	} {
 		t.Run(tc.model+"/"+tc.effort, func(t *testing.T) {
 			cfg, err := geminiOpenAIThinkingGeili(tc.model, tc.effort)
@@ -369,6 +374,54 @@ func TestGeminiOpenAIThinkingModelCapabilities(t *testing.T) {
 			b, _ := json.Marshal(cfg)
 			require.Equal(t, tc.level, gjson.GetBytes(b, "thinkingLevel").String())
 			require.Equal(t, tc.budget, gjson.GetBytes(b, "thinkingBudget").Int())
+		})
+	}
+}
+
+func TestGeminiOpenAIGemini4NeonXHighForwardsAndRecordsEffort(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		name string
+		path string
+		body string
+		chat bool
+	}{
+		{
+			name: "chat completions",
+			path: "/v1/chat/completions",
+			body: `{"model":"gemini-4-neon","reasoning_effort":"xhigh","messages":[{"role":"user","content":"hi"}]}`,
+			chat: true,
+		},
+		{
+			name: "responses",
+			path: "/v1/responses",
+			body: `{"model":"gemini-4-neon","reasoning":{"effort":"xhigh"},"input":"hi"}`,
+			chat: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			upstream := &queuedHTTPUpstreamStub{responses: []*http.Response{{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"candidates":[{"content":{"parts":[{"text":"ok"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":2,"thoughtsTokenCount":9}}`)),
+			}}}
+			svc := &GeminiMessagesCompatService{httpUpstream: upstream, cfg: &config.Config{}}
+			c, rec := newAntigravityCompatContext(http.MethodPost, tc.path, []byte(tc.body))
+			var (
+				res *ForwardResult
+				err error
+			)
+			if tc.chat {
+				res, err = svc.ForwardAsChatCompletions(context.Background(), c, geminiCompatThinkingTestAccount(), []byte(tc.body))
+			} else {
+				res, err = svc.ForwardAsResponsesGeili(context.Background(), c, geminiCompatThinkingTestAccount(), []byte(tc.body))
+			}
+			require.NoError(t, err)
+			require.Equal(t, http.StatusOK, rec.Code)
+			require.Len(t, upstream.requestBodies, 1)
+			require.Equal(t, "XHIGH", gjson.GetBytes(upstream.requestBodies[0], "generationConfig.thinkingConfig.thinkingLevel").String())
+			require.True(t, gjson.GetBytes(upstream.requestBodies[0], "generationConfig.thinkingConfig.includeThoughts").Bool())
+			require.Equal(t, "xhigh", optionalStringValue(res.ReasoningEffort))
 		})
 	}
 }

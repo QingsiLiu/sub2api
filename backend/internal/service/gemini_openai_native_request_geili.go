@@ -563,7 +563,7 @@ func geminiJSONSchemaModeGeili(schema map[string]any, allowStringConstraints boo
 }
 func geminiOpenAIThinkingGeili(model, effort string) (map[string]any, error) {
 	effort = strings.ToLower(strings.TrimSpace(effort))
-	id := strings.ToLower(strings.TrimSpace(model))
+	id := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(model)), "models/")
 	if strings.HasPrefix(id, "gemini-2.5-pro") || strings.HasPrefix(id, "gemini-2.5-flash") {
 		// Preserve the established effort budgets. Do not invent a zero
 		// budget for "none" or pretend that 2.5 accepts thinkingLevel.
@@ -580,7 +580,9 @@ func geminiOpenAIThinkingGeili(model, effort string) (map[string]any, error) {
 	}
 	supported := map[string]bool{}
 	switch {
-	case strings.HasPrefix(id, "gemini-3.1-pro"), id == "gemini-4-argon":
+	case id == "gemini-4-neon", id == "gemini-4-hydrogen":
+		supported = map[string]bool{"low": true, "medium": true, "high": true, "xhigh": true}
+	case strings.HasPrefix(id, "gemini-3.1-pro"), id == "gemini-4-argon", id == "gemini-4-carbon":
 		supported = map[string]bool{"low": true, "medium": true, "high": true}
 	case strings.HasPrefix(id, "gemini-3-pro"):
 		supported = map[string]bool{"low": true, "high": true}
