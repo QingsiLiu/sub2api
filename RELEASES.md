@@ -1,3 +1,11 @@
+## 0.2.28-geili.2（合入官方 v0.2.28 + Gemini 4 xhigh + 异步生图 S3 缓存刷新与延后扣费，验收中）
+
+继承生产 `0.2.27-geili.2` 固定 revision `a0ed423621d059f443e3fbc07033d0bcab68dc95` 与 `0.2.28-geili.1`（`370d450b43b6c9318bc7270d189931a4acda0618`）的官方 `v0.2.28` 合并基线（保留全部 360 份生产 SQL 迁移并新增官方 `243_ollama_cloud_channel_monitor_provider.sql`，共 361 份迁移；完整保留管理密钥纵深安全防线、持久唯一结算、独立订阅与自然排空，详见[上游合并记录](.github/geili/upstream-v0.2.28-20261208.md)），并包含以下三项线上问题修复：
+
+- **Gemini 4 Neon / Hydrogen `xhigh` 推理强度识别与定价补齐**：修复 `reasoning_effort="xhigh"` / `reasoning.effort="xhigh"` 在 Gemini 兼容转发与档位别名计费中的识别与映射。
+- **保存备份 S3 配置时自动刷新异步生图对象存储缓存**：`BackupService.UpdateS3Config` 保存成功后触发 `OnS3ConfigUpdated` 回调自动调用 `ImageStorageSettingService.Invalidate()`，避免开启“复用备份 S3”时进程残留过期凭证缓存。
+- **异步生图延后至对象存储转存成功后再提交扣费**：新增 `ImageTaskService.CompleteWithOutcome` 与请求级 `deferredUsageRecord`，异步生图（OpenAI 与 Grok 路径，兼容持久结算与队列模式）仅在 R2 转存成功且任务以 `completed` 落盘后才提交扣费；转存失败、非法响应或落盘失败时直接放弃扣费并立即释放在途余额预留，不影响同步生图与文本热路径。
+
 ## 0.2.27-geili.2（管理密钥纵深安全加固，已上生产）
 
 继承生产 `0.2.27-geili.1` 固定 revision `4af82a5410c3898548c02114ce7a8c1e588dc342`。针对机器管理密钥（旧全局 `admin_api_key` 及受限 `adm_sc_*`）补齐四类纵深安全防线，无新增或修改 SQL 迁移（360 份迁移逐字节一致），不改客户路由、计费、倍率与订阅规则：
