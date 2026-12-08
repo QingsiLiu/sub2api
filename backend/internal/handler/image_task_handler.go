@@ -300,6 +300,10 @@ func (h *AsyncImageHandler) executeWithGateway(platform string, c *gin.Context) 
 
 func (h *AsyncImageHandler) run(taskID, platform string, taskCtx *gin.Context, recorder *httptest.ResponseRecorder, cancel context.CancelFunc) {
 	defer cancel()
+	// geili hook: defer billing until object-storage offload and task persistence succeed.
+	deferredCtx, deferredBilling := withDeferredUsageRecord(taskCtx.Request.Context())
+	taskCtx.Request = taskCtx.Request.WithContext(deferredCtx)
+	defer deferredBilling.Abandon()
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			logger.L().Error("image_task.execution_panicked", zap.String("task_id", taskID), zap.Any("panic", recovered))
@@ -322,8 +326,12 @@ func (h *AsyncImageHandler) run(taskID, platform string, taskCtx *gin.Context, r
 			h.failTask(taskID, http.StatusBadGateway, imageTaskErrorPayload("api_error", "upstream returned an invalid image response"))
 			return
 		}
-		if err := h.tasks.Complete(context.Background(), taskID, statusCode, json.RawMessage(body)); err != nil {
+		completed, err := h.tasks.CompleteWithOutcome(context.Background(), taskID, statusCode, json.RawMessage(body))
+		if err != nil {
 			logger.L().Error("image_task.complete_store_failed", zap.String("task_id", taskID), zap.Error(err))
+		}
+		if completed {
+			deferredBilling.Commit()
 		}
 		return
 	}

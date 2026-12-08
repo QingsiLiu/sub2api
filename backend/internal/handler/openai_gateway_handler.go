@@ -4304,7 +4304,17 @@ func (h *OpenAIGatewayHandler) submitMandatoryUsageRecordTask(parent context.Con
 	if task == nil {
 		return
 	}
-	task, _ = wrapUsageRecordTaskContext(parent, task)
+	wrapped, abandon := wrapUsageRecordTaskContext(parent, task)
+	// geili hook: async image tasks commit billing only after object-storage offload succeeds.
+	if deferred := deferredUsageRecordFromContext(parent); deferred != nil {
+		if deferred.Defer(func() { h.dispatchMandatoryUsageRecordTask(wrapped) }, abandon) {
+			return
+		}
+	}
+	h.dispatchMandatoryUsageRecordTask(wrapped)
+}
+
+func (h *OpenAIGatewayHandler) dispatchMandatoryUsageRecordTask(task service.UsageRecordTask) {
 	// geili hook: pricing and durable Prepare must precede any in-memory queue.
 	if h.gatewayService != nil && h.gatewayService.UsesDurableUsageSettlement() {
 		runDurableUsageRecordTask(task)
