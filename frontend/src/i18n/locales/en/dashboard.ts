@@ -335,6 +335,11 @@ export default {
       description: 'Please select the client type to import to CC-Switch:',
       codex: 'Codex',
       codexDesc: 'Import as Codex with {model}',
+      transportTitle: 'Select Codex Transport',
+      codexHttp: 'Codex CLI (HTTP)',
+      codexHttpDesc: 'Use HTTP streaming',
+      codexWebSocket: 'Codex CLI (WebSocket)',
+      codexWebSocketDesc: 'Requires WebSocket support on the gateway and any reverse proxy',
       claudeCode: 'Claude Code',
       claudeCodeDesc: 'Import as Claude Code configuration',
       geminiCli: 'Gemini CLI',
@@ -570,7 +575,8 @@ export default {
       zhipu: 'Zhipu GLM',
       deepseek: 'DeepSeek',
       minimax: 'MiniMax',
-      opencode_go: 'OpenCode'
+      opencode_go: 'OpenCode',
+      ollama_cloud: 'Ollama Cloud'
     },
     // Check modes (how a monitor performs its checks)
     checkMode: {

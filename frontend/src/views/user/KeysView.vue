@@ -1131,21 +1131,21 @@
       @close="closeUseKeyModal"
     />
 
-    <!-- geili hook: composite keys choose the client explicitly, with Codex preselected. -->
+    <!-- CC Switch import options (composite keeps explicit radio choice; OpenAI/Antigravity use quick option cards) -->
     <BaseDialog
-      :show="showCcsClientSelect"
-      :title="t('keys.ccsClientSelect.title')"
+      :show="pendingCcsRow !== null"
+      :title="t(selectingCodexTransport ? 'keys.ccsClientSelect.transportTitle' : 'keys.ccsClientSelect.title')"
       width="narrow"
       @close="closeCcsClientSelect"
     >
       <div class="space-y-4">
-        <p class="text-sm text-gray-600 dark:text-gray-400">
+        <p v-if="!selectingCodexTransport" class="text-sm text-gray-600 dark:text-gray-400">
           {{ t('keys.ccsClientSelect.description') }}
         </p>
-        <fieldset class="space-y-2">
+        <fieldset v-if="selectingCompositeClient" class="space-y-2">
           <legend class="sr-only">{{ t('keys.ccsClientSelect.title') }}</legend>
           <label
-            v-for="client in ccsClientOptions"
+            v-for="client in compositeCcsClientOptions"
             :key="client.value"
             class="flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-primary-500/30"
             :class="ccsClientSelection === client.value
@@ -1165,13 +1165,30 @@
             </span>
           </label>
         </fieldset>
+        <div v-else class="grid grid-cols-2 gap-3">
+          <button
+            v-for="option in ccsClientOptions"
+            :key="option.clientType"
+            type="button"
+            @click="handleCcsClientSelect(option.clientType)"
+            class="flex flex-col items-center gap-2 p-4 rounded-xl border-2 border-gray-200 dark:border-dark-600 hover:border-primary-500 dark:hover:border-primary-500 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all"
+          >
+            <Icon :name="option.icon" size="xl" class="text-gray-600 dark:text-gray-400" />
+            <span class="font-medium text-gray-900 dark:text-white">{{
+              t(`keys.ccsClientSelect.${option.label}`)
+            }}</span>
+            <span class="text-xs text-gray-500 dark:text-gray-400">{{
+              t(`keys.ccsClientSelect.${option.label}Desc`)
+            }}</span>
+          </button>
+        </div>
       </div>
       <template #footer>
         <div class="flex justify-end gap-3">
           <button type="button" @click="closeCcsClientSelect" class="btn btn-secondary">
             {{ t('common.cancel') }}
           </button>
-          <button type="button" data-testid="ccs-confirm-import" @click="handleCcsClientSelect(ccsClientSelection)" class="btn btn-primary">
+          <button v-if="selectingCompositeClient" type="button" data-testid="ccs-confirm-import" @click="handleCcsClientSelect(ccsClientSelection)" class="btn btn-primary">
             {{ t('keys.importToCcSwitch') }}
           </button>
         </div>
@@ -1457,7 +1474,6 @@ const showDeleteDialog = ref(false)
 const showResetQuotaDialog = ref(false)
 const showResetRateLimitDialog = ref(false)
 const showUseKeyModal = ref(false)
-const showCcsClientSelect = ref(false)
 const ccsClientSelection = ref<CcSwitchClientType>('claude')
 const showColumnDropdown = ref(false)
 const pendingCcsRow = ref<ApiKey | null>(null)
@@ -1465,15 +1481,26 @@ const pendingCcsRow = ref<ApiKey | null>(null)
 function keyClientPlatform(key: ApiKey | null): GroupPlatform | null {
   return key?.routing_mode === 'composite' ? 'composite' : key?.group?.platform ?? null
 }
-const ccsClientOptions = computed(() => [
-  ...(keyClientPlatform(pendingCcsRow.value) === 'composite' ? [{
+const selectingCompositeClient = computed(() => keyClientPlatform(pendingCcsRow.value) === 'composite')
+const selectingCodexTransport = computed(() => keyClientPlatform(pendingCcsRow.value) === 'openai')
+const compositeCcsClientOptions = computed(() => [
+  {
     value: 'codex' as const,
     label: t('keys.ccsClientSelect.codex'),
     description: t('keys.ccsClientSelect.codexDesc', { model: OPENAI_CODEX_DEFAULT_MODEL })
-  }] : []),
+  },
   { value: 'claude' as const, label: t('keys.ccsClientSelect.claudeCode'), description: t('keys.ccsClientSelect.claudeCodeDesc') },
   { value: 'gemini' as const, label: t('keys.ccsClientSelect.geminiCli'), description: t('keys.ccsClientSelect.geminiCliDesc') }
 ])
+const ccsClientOptions = computed(() => selectingCodexTransport.value
+  ? [
+      { clientType: 'codex-http', icon: 'terminal', label: 'codexHttp' },
+      { clientType: 'codex-websocket', icon: 'terminal', label: 'codexWebSocket' }
+    ] as const
+  : [
+      { clientType: 'claude', icon: 'terminal', label: 'claudeCode' },
+      { clientType: 'gemini', icon: 'sparkles', label: 'geminiCli' }
+    ] as const)
 const selectedKey = ref<ApiKey | null>(null)
 const copiedKeyId = ref<number | null>(null)
 const groupSelectorKeyId = ref<number | null>(null)
@@ -2246,16 +2273,14 @@ const resetRateLimitUsage = async () => {
 const importToCcswitch = (row: ApiKey) => {
   const platform = keyClientPlatform(row) || 'anthropic'
 
-  // Antigravity supports two client protocols; composite keys add Codex as the
-  // preferred client because their default model is GPT-6 Astra.
-  if (platform === 'antigravity' || platform === 'composite') {
+  // Composite keys choose client explicitly (Codex preselected); OpenAI chooses
+  // HTTP/WebSocket transport; Antigravity chooses Claude/Gemini.
+  if (platform === 'antigravity' || platform === 'composite' || platform === 'openai') {
     pendingCcsRow.value = row
     ccsClientSelection.value = platform === 'composite' ? 'codex' : 'claude'
-    showCcsClientSelect.value = true
     return
   }
 
-  // For other platforms, execute directly
   executeCcsImport(row, platform === 'gemini' ? 'gemini' : 'claude')
 }
 
@@ -2290,14 +2315,12 @@ const executeCcsImport = (row: ApiKey, clientType: CcSwitchClientType) => {
 }
 
 const handleCcsClientSelect = (clientType: CcSwitchClientType) => {
-  if (pendingCcsRow.value) {
-    executeCcsImport(pendingCcsRow.value, clientType)
-  }
+  const row = pendingCcsRow.value
   closeCcsClientSelect()
+  if (row) executeCcsImport(row, clientType)
 }
 
 const closeCcsClientSelect = () => {
-  showCcsClientSelect.value = false
   pendingCcsRow.value = null
   ccsClientSelection.value = 'claude'
 }

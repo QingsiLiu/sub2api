@@ -80,8 +80,7 @@ func TestGeminiSupplierFailureGeiliTextEntrypoints(t *testing.T) {
 				var err error
 				switch entry {
 				case "responses":
-					gateway := &GatewayService{cfg: cfg, httpUpstream: upstream, rateLimitService: policy}
-					_, err = gateway.ForwardAsResponses(context.Background(), c, account, []byte(`{"model":"gemini-4-argon","input":"hello"}`), nil)
+					_, err = svc.ForwardAsResponsesGeili(context.Background(), c, account, []byte(`{"model":"gemini-4-argon","input":"hello"}`))
 				case "chat":
 					_, err = svc.ForwardAsChatCompletions(context.Background(), c, account, []byte(`{"model":"gemini-4-argon","messages":[{"role":"user","content":"hello"}]}`))
 				case "messages":
@@ -120,12 +119,12 @@ func TestGeminiSupplierFailureGeiliTextEntrypoints(t *testing.T) {
 
 func TestGeminiSupplierFailureGeiliResponsesUnknown400RecordsFinalAttempt(t *testing.T) {
 	upstream := &epFixedUpstream{statusCode: 400, body: string(supplierMessageBodyGeili("invalid parameter"))}
-	svc := &GatewayService{cfg: &config.Config{}, httpUpstream: upstream}
+	svc := &GeminiMessagesCompatService{cfg: &config.Config{}, httpUpstream: upstream}
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
 	setOpsUpstreamError(c, 403, "old balance error", "old detail")
-	_, err := svc.ForwardAsResponses(context.Background(), c, geminiPoolModeAPIKeyAccount(), []byte(`{"model":"gemini-4-argon","input":"hello"}`), nil)
+	_, err := svc.ForwardAsResponsesGeili(context.Background(), c, geminiPoolModeAPIKeyAccount(), []byte(`{"model":"gemini-4-argon","input":"hello"}`))
 	require.Error(t, err)
 	var failure *UpstreamFailoverError
 	require.False(t, errors.As(err, &failure))
@@ -137,7 +136,7 @@ func TestGeminiSupplierFailureGeiliResponsesUnknown400RecordsFinalAttempt(t *tes
 	eventsRaw, _ := c.Get(OpsUpstreamErrorsKey)
 	events := eventsRaw.([]*OpsUpstreamErrorEvent)
 	require.Equal(t, "http_error", events[len(events)-1].Kind)
-	require.True(t, strings.HasSuffix(events[len(events)-1].UpstreamURL, "/messages"))
+	require.Contains(t, events[len(events)-1].UpstreamURL, ":generateContent")
 }
 
 func TestGeminiSupplierFailureGeiliPreservesMediaAndBoundCache(t *testing.T) {
@@ -168,8 +167,7 @@ func TestGeminiSupplierFailureGeiliOrdinary400Attribution(t *testing.T) {
 			var err error
 			switch entry {
 			case "responses":
-				gateway := &GatewayService{cfg: cfg, httpUpstream: upstream}
-				_, err = gateway.ForwardAsResponses(context.Background(), c, account, []byte(`{"model":"gemini-4-argon","input":"hello"}`), nil)
+				_, err = svc.ForwardAsResponsesGeili(context.Background(), c, account, []byte(`{"model":"gemini-4-argon","input":"hello"}`))
 			case "chat":
 				_, err = svc.ForwardAsChatCompletions(context.Background(), c, account, []byte(`{"model":"gemini-4-argon","messages":[{"role":"user","content":"hello"}]}`))
 			case "messages":

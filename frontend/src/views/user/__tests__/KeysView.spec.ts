@@ -401,13 +401,14 @@ describe('user KeysView column settings', () => {
     wrapper.unmount()
   })
 
-  it('imports single OpenAI keys directly with GPT-6 Astra and preserves the endpoint', async () => {
+  it('imports single OpenAI keys with GPT-6 Astra and preserves the endpoint after choosing Codex transport', async () => {
     listKeys.mockResolvedValue({ items: [{ ...createApiKey(), group_id: 1, group: { id: 1, name: 'OpenAI', platform: 'openai' } }], total: 1, page: 1, page_size: 20, pages: 1 })
     getPublicSettings.mockResolvedValue({ api_base_url: 'https://api.example.com/v1', site_name: 'Geili' })
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     const wrapper = await mountView()
     await getButtonByText(wrapper, 'keys.importToCcSwitch').trigger('click')
     expect(wrapper.find('input[name="ccs-client"]').exists()).toBe(false)
+    await getButtonByText(wrapper, 'keys.ccsClientSelect.codexHttp').trigger('click')
     const params = new URL(String(open.mock.calls[0][0])).searchParams
     expect(params.get('app')).toBe('codex')
     expect(params.get('model')).toBe('gpt-6-astra')
@@ -424,6 +425,53 @@ describe('user KeysView column settings', () => {
     expect(badge.props('name')).toContain('keys.usagePanel.gpt')
     expect(badge.props('name')).toContain('keys.usagePanel.claude')
     wrapper.unmount()
+  })
+
+  it.each([
+    { platform: 'openai', choice: 'codexHttp', app: 'codex', webSocket: false },
+    { platform: 'openai', choice: 'codexWebSocket', app: 'codex', webSocket: true },
+    { platform: 'antigravity', choice: 'geminiCli', app: 'gemini', webSocket: undefined },
+  ])('imports a $platform key to CC Switch after choosing $choice', async ({ platform, choice, app, webSocket }) => {
+    listKeys.mockResolvedValueOnce({
+      items: [{ ...createApiKey(), group_id: 1, group: { id: 1, name: 'Test group', platform } }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      pages: 1,
+    })
+    const wrapper = await mountView()
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+
+    try {
+      const importButton = getButtonByText(wrapper, 'keys.importToCcSwitch')
+      await importButton.trigger('click')
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+      await wrapper.get('[data-test="close-dialog"]').trigger('click')
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+      expect(open).not.toHaveBeenCalled()
+
+      await importButton.trigger('click')
+      await getButtonByText(wrapper, `keys.ccsClientSelect.${choice}`).trigger('click')
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+      expect(open).toHaveBeenCalledTimes(1)
+      expect(open).toHaveBeenCalledWith(expect.stringMatching(/^ccswitch:\/\/v1\/import\?/), '_self')
+      const params = new URL(open.mock.calls[0][0] as string).searchParams
+      expect(params.get('app')).toBe(app)
+
+      if (webSocket === undefined) {
+        expect(params.get('endpoint')).toBe(`${window.location.origin}/antigravity`)
+        expect(params.has('config')).toBe(false)
+      } else {
+        const { config } = JSON.parse(atob(params.get('config') || '')) as { config: string }
+        const [, provider] = config.split('[model_providers.sub2api]\n')
+        expect(provider).toContain(`\nsupports_websockets = ${webSocket}\n`)
+        expect(provider).toContain(`base_url = "${window.location.origin}"`)
+        expect(provider).toContain('experimental_bearer_token = "sk-test-key"')
+      }
+    } finally {
+      open.mockRestore()
+      wrapper.unmount()
+    }
   })
 
   it.each([

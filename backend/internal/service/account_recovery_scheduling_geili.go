@@ -26,19 +26,12 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 	if e != nil || group == nil || resolved == nil {
 		return selection, err
 	}
-	platform, forced, e := s.resolvePlatform(ctx, resolved, group, model)
+	ctx, platform, forced, e := s.resolvePlatform(ctx, resolved, group, model)
 	if e != nil {
 		return selection, err
 	}
-	if group.Platform == PlatformComposite {
-		decision, ok, routeErr := s.resolveCompositeRouteDecision(ctx, group, model, CompositeRouteEndpointAny)
-		if routeErr != nil || !ok {
-			return selection, err
-		}
-		ctx = WithCompositeRouteDecision(ctx, decision)
-		if target, ok := CompositeTargetGroupIDFromContext(ctx); ok {
-			resolved = &target
-		}
+	if target, ok := CompositeTargetGroupIDFromContext(ctx); ok {
+		resolved = &target
 	}
 	mixed := !forced && (platform == PlatformAnthropic || platform == PlatformGemini)
 	ctx = s.withGatewayProfitControlGate(s.withGroupContext(ctx, group), resolved)

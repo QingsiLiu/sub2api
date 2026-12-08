@@ -166,7 +166,7 @@ func (s *GeminiMessagesCompatService) forwardOpenAINativeGeili(ctx context.Conte
 		if policy == ErrorPolicySkipped && account.IsCustomErrorCodesEnabled() {
 			return nil, s.writeGeminiCustomCodeSkippedError(c, account, resp.StatusCode, requestID, errorBody, func() { _ = s.writeChatCompletionsError(c, 500, "api_error", geminiCustomCodeSkippedClientMessage) })
 		}
-		return nil, s.writeGeminiChatCompletionsMappedError(c, account, resp.StatusCode, requestID, errorBody)
+		return nil, s.writeGeminiOpenAIMappedError(c, geminiOpenAIProtocolChatCompletions, account, resp.StatusCode, requestID, errorBody)
 	}
 	if s.responseHeaderFilter != nil {
 		responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)

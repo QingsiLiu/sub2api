@@ -31,7 +31,7 @@ func parseGeminiOpenAIRequestGeili(body []byte, chat bool, mappedModel string) (
 	// Optional SDK fields explicitly set to null have the same meaning as
 	// omission in the previous typed request DTOs. Keep this top-level list
 	// narrow: zero, false and malformed nested fields still require validation.
-	for _, key := range []string{"max_tokens", "max_completion_tokens", "max_output_tokens", "tools", "functions", "reasoning_effort", "temperature", "top_p"} {
+	for _, key := range []string{"max_tokens", "max_completion_tokens", "max_output_tokens", "tools", "functions", "reasoning_effort", "temperature", "top_p", "web_search_options"} {
 		if value, exists := source[key]; exists && value == nil {
 			delete(source, key)
 		}
@@ -253,6 +253,7 @@ func parseGeminiOpenAIRequestGeili(body []byte, chat bool, mappedModel string) (
 	}
 	native["generationConfig"] = cfg
 	decls := []any{}
+	hasWebSearch := false
 	strictTools := false
 	names := map[string]bool{}
 	if tools, ok := req["tools"].([]any); ok {
@@ -262,6 +263,10 @@ func parseGeminiOpenAIRequestGeili(body []byte, chat bool, mappedModel string) (
 				return nil, fmt.Errorf("tools must be objects")
 			}
 			typ, _ := tool["type"].(string)
+			if typ == "web_search" || typ == "web_search_preview" || strings.HasPrefix(typ, "web_search_preview_") {
+				hasWebSearch = true
+				continue
+			}
 			if typ != "function" {
 				return nil, fmt.Errorf("unsupported Gemini tool type %q", typ)
 			}
@@ -297,8 +302,15 @@ func parseGeminiOpenAIRequestGeili(body []byte, chat bool, mappedModel string) (
 			decls = append(decls, d)
 		}
 	}
+	var nativeTools []any
+	if hasWebSearch {
+		nativeTools = append(nativeTools, map[string]any{"google_search": map[string]any{}})
+	}
 	if len(decls) > 0 {
-		native["tools"] = []any{map[string]any{"functionDeclarations": decls}}
+		nativeTools = append(nativeTools, map[string]any{"functionDeclarations": decls})
+	}
+	if len(nativeTools) > 0 {
+		native["tools"] = nativeTools
 	}
 	if choice, ok := req["tool_choice"]; ok && choice != nil {
 		tc := map[string]any{}
@@ -677,6 +689,12 @@ func geminiChatToResponsesGeili(source map[string]any) (map[string]any, error) {
 			}
 			tools = append(tools, copy)
 		}
+	}
+	if raw, ok := source["web_search_options"]; ok && raw != nil {
+		if _, ok := raw.(map[string]any); !ok {
+			return nil, fmt.Errorf("web_search_options must be an object")
+		}
+		tools = append(tools, map[string]any{"type": "web_search"})
 	}
 	if len(tools) > 0 {
 		req["tools"] = tools

@@ -26,6 +26,7 @@ type geminiOpenAIOutputGeili struct {
 	finish                string
 	firstTokenMs          *int
 	started               time.Time
+	grounding             geminiGroundingAccumulator
 }
 
 func newGeminiOpenAIOutputGeili(model string, start time.Time, emit func(apicompat.ResponsesStreamEvent) error) *geminiOpenAIOutputGeili {
@@ -152,6 +153,7 @@ func (s *geminiOpenAIOutputGeili) consume(raw []byte) error {
 	if reason := extractGeminiFinishReason(payload); reason != "" {
 		s.finish = reason
 	}
+	s.grounding.Observe(payload)
 	for position, p := range extractGeminiParts(payload) {
 		if text, _ := p["text"].(string); text != "" {
 			thought, _ := p["thought"].(bool)
@@ -263,11 +265,30 @@ func (s *geminiOpenAIOutputGeili) finalize() error {
 	if !s.businessContent && s.response.Status == "completed" {
 		return fmt.Errorf("Gemini returned empty content")
 	}
+	groundingInfo := s.grounding.Build()
+	lastMessageIdx := -1
+	for idx := range s.response.Output {
+		if s.response.Output[idx].Type == "message" && len(s.response.Output[idx].Content) > 0 {
+			lastMessageIdx = idx
+		}
+	}
+	if groundingInfo != nil && lastMessageIdx >= 0 {
+		msg := &s.response.Output[lastMessageIdx]
+		if annotations := geminiGroundingToResponsesAnnotations(groundingInfo, msg.Content[0].Text); len(annotations) > 0 {
+			msg.Content[0].Annotations = annotations
+		}
+	}
 	for idx := range s.response.Output {
 		item := &s.response.Output[idx]
 		switch item.Type {
 		case "message":
 			for ci, p := range item.Content {
+				for ai, ann := range p.Annotations {
+					annCopy := ann
+					if err := s.event(apicompat.ResponsesStreamEvent{Type: "response.output_text.annotation.added", OutputIndex: idx, ContentIndex: ci, ItemID: item.ID, AnnotationIndex: ai, Annotation: &annCopy}); err != nil {
+						return err
+					}
+				}
 				if err := s.event(apicompat.ResponsesStreamEvent{Type: "response.output_text.done", OutputIndex: idx, ContentIndex: ci, ItemID: item.ID, Text: p.Text}); err != nil {
 					return err
 				}
@@ -297,6 +318,18 @@ func (s *geminiOpenAIOutputGeili) finalize() error {
 		copy := *item
 		if err := s.event(apicompat.ResponsesStreamEvent{Type: "response.output_item.done", OutputIndex: idx, Item: &copy}); err != nil {
 			return err
+		}
+	}
+	if groundingInfo != nil {
+		for _, wsItem := range geminiGroundingToResponsesWebSearchItems(groundingInfo) {
+			idx, err := s.add(wsItem)
+			if err != nil {
+				return err
+			}
+			copy := s.response.Output[idx]
+			if err := s.event(apicompat.ResponsesStreamEvent{Type: "response.output_item.done", OutputIndex: idx, Item: &copy}); err != nil {
+				return err
+			}
 		}
 	}
 	input := s.usage.InputTokens + s.usage.CacheReadInputTokens

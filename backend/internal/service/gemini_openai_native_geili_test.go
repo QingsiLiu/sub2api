@@ -49,7 +49,7 @@ func TestGeminiOpenAIRequestNativeParameters(t *testing.T) {
 	require.Equal(t, "application/json", gjson.GetBytes(r.body, "generationConfig.responseMimeType").String())
 }
 func TestGeminiOpenAIRequestRejectsUnsupportedBeforeForward(t *testing.T) {
-	for _, fragment := range []string{`"max_output_tokens":0`, `"max_output_tokens":-1`, `"max_output_tokens":1.5`, `"store":true`, `"previous_response_id":"resp_old"`, `"include":["reasoning.encrypted_content"]`, `"background":true`, `"parallel_tool_calls":false`, `"tools":[{"type":"web_search"}]`, `"text":{"format":{"type":"json_schema","schema":{"type":"object","unevaluatedProperties":false}}}`} {
+	for _, fragment := range []string{`"max_output_tokens":0`, `"max_output_tokens":-1`, `"max_output_tokens":1.5`, `"store":true`, `"previous_response_id":"resp_old"`, `"include":["reasoning.encrypted_content"]`, `"background":true`, `"parallel_tool_calls":false`, `"tools":[{"type":"code_interpreter"}]`, `"text":{"format":{"type":"json_schema","schema":{"type":"object","unevaluatedProperties":false}}}`} {
 		body := `{"model":"gemini-test","input":"hi",` + fragment + `}`
 		_, err := parseGeminiOpenAIRequestGeili([]byte(body), false, "gemini-3.1-pro")
 		require.Error(t, err, body)

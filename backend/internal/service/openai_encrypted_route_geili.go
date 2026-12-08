@@ -594,7 +594,7 @@ func (s *OpenAIGatewayService) selectOpenAIEncryptedRouteGeili(ctx context.Conte
 		if err != nil || encryptedRouteAccountUnavailableGeili(account) {
 			return nil, true, ErrOpenAIEncryptedRouteUnavailableGeili
 		}
-		allowed := openAIStickyAccountMatchesGroup(account, groupID)
+		allowed := account.matchesSchedulingGroup(groupID)
 		if !allowed {
 			return nil, true, encryptedRouteErrorGeili(409, "encrypted_session_route_conflict", "原会话线路不在此 Key 的可用分组中")
 		}

@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -62,6 +63,9 @@ func copyAnthropicEndToEndHeaders(dst, src http.Header, request bool) {
 func (s *GatewayService) buildAnthropicPassthroughRequest(ctx context.Context, c *gin.Context, account *Account, method, endpoint string, body io.Reader, token string) (*http.Request, error) {
 	baseURL := strings.TrimRight(getAnthropicGatewayBaseURL(account), "/")
 	if baseURL == "" {
+		if account != nil && account.Platform != PlatformAnthropic {
+			return nil, fmt.Errorf("account %d (%s) has no anthropic base url and cannot default to api.anthropic.com", account.ID, account.Platform)
+		}
 		baseURL = "https://api.anthropic.com"
 	}
 	validated, err := s.validateUpstreamBaseURL(baseURL)

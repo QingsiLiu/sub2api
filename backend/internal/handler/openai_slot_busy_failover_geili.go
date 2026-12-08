@@ -126,7 +126,11 @@ func slotWaitTimeoutGeili(c *gin.Context, planned time.Duration) time.Duration {
 // accounts that are not schedulable, so it cannot free a busy one and would add
 // its whole foreground budget to a request that is about to fail anyway.
 func selectContextGeili(c *gin.Context, excluded map[int64]struct{}) context.Context {
-	ctx := c.Request.Context()
+	return selectContextFromGeili(c.Request.Context(), c, excluded)
+}
+
+func selectContextFromGeili(baseCtx context.Context, c *gin.Context, excluded map[int64]struct{}) context.Context {
+	ctx := baseCtx
 	state := openAISlotBusyStateFromGeili(c)
 	if state == nil || len(state.busy) == 0 || len(excluded) == 0 {
 		return service.ClearBusyRequeuePendingGeili(ctx)
