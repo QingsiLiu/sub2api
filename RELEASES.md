@@ -7,7 +7,9 @@
 - **OpenAI OAuth 自动用卡分窗口触发与转发模型冷却修复**：支持 5h / 7d 独立触发条件，并修复映射或透传模式下按实际转发模型写入的冷却未生效问题。
 - **Go 1.27.5 与 `golang.org/x/net` v0.64.0 安全升级**：修复 `GO-2026-7052`，同步更新工作流与 Dockerfile 构建镜像。
 
-生产继续运行固定 `0.2.28-geili.2`；本候选尚未进入 Stage 或生产。
+固定候选 revision `932ed082c5e633225ec22614c31c7ed874b5d8b7`，镜像 `ghcr.io/qingsiliu/sub2api@sha256:01a053ea7c551837cbd34056a4e0a290e6f36de9c627a5ae4d8fb5ab31a0c053`。本地前端 440 文件／3,833 项单测与生产构建、Python 守卫 103 项、后端 `default`／`unit` 全量、`gateway_race`／`billing_race`／`subscription_race` 竞态及 `linux/amd64` 嵌入编译全部通过；候选 CI 首轮全部 9 项任务和 13 道门禁通过（361 份 SQL 迁移核对通过），`Geili · CI` 与 `Security Scan` 均通过。[候选 CI](https://github.com/QingsiLiu/sub2api/actions/runs/49000800685)
+
+生产继续运行固定 `0.2.28-geili.2`；本候选尚未进入 Stage 或生产，文档提交不替换固定候选镜像。
 
 ## 0.2.28-geili.2（合入官方 v0.2.28 + Gemini 4 xhigh + 异步生图 S3 缓存刷新与延后扣费，已上生产）
 
