@@ -1,3 +1,14 @@
+## 0.2.29-geili.1（合入官方 v0.2.29，候选待验收）
+
+继承生产 `0.2.28-geili.2` 固定 revision `c89b56fc493d094151afc7457447a5a52500c524`（及全部 Geili 二开、管理密钥纵深安全防线与 `0.2.28-geili.2` 三项修复），合入官方 `v0.2.29`（`b0d97176144fddc6e860a011bb43e10397650165`，23 个提交、88 个文件），无新增或修改 SQL 迁移（361 份生产 SQL 迁移逐字节保持一致，详见[上游合并记录](.github/geili/upstream-v0.2.29-20261213.md)）：
+
+- **GPT-6.3 Astra 全链路支持与推理策略增强**：接入 `gpt-6.3-astra` 模型、Codex v0.177.3 元数据、内置定价、白名单（保留 `gpt-reserve`）及 OpenCode 配置模板；分组 `max_reasoning_effort` 上限覆盖 GPT-6.3 持久推理模式与 `configuration_update`；推理强度 `max` 改为默认原样保留。
+- **OpenAI API Key 自定义中转忽略上游 default 档位降级**：支持在创建/编辑/批量编辑及 CRS 同步中为自定义中转地址配置忽略上游 `service_tier=default` 降级（默认关闭，地址变更自动清理），保留 Geili 单账号与批量 `base_url` 主机劫持防护。
+- **OpenAI OAuth 自动用卡分窗口触发与转发模型冷却修复**：支持 5h / 7d 独立触发条件，并修复映射或透传模式下按实际转发模型写入的冷却未生效问题。
+- **Go 1.27.5 与 `golang.org/x/net` v0.64.0 安全升级**：修复 `GO-2026-7052`，同步更新工作流与 Dockerfile 构建镜像。
+
+生产继续运行固定 `0.2.28-geili.2`；本候选尚未进入 Stage 或生产。
+
 ## 0.2.28-geili.2（合入官方 v0.2.28 + Gemini 4 xhigh + 异步生图 S3 缓存刷新与延后扣费，已上生产）
 
 继承生产 `0.2.27-geili.2` 固定 revision `a0ed423621d059f443e3fbc07033d0bcab68dc95` 与 `0.2.28-geili.1`（`370d450b43b6c9318bc7270d189931a4acda0618`）的官方 `v0.2.28` 合并基线（保留全部 360 份生产 SQL 迁移并新增官方 `243_ollama_cloud_channel_monitor_provider.sql`，共 361 份迁移；完整保留管理密钥纵深安全防线、持久唯一结算、独立订阅与自然排空，详见[上游合并记录](.github/geili/upstream-v0.2.28-20261208.md)），并包含以下三项线上问题修复：

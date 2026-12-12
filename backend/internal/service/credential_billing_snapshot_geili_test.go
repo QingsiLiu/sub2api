@@ -113,3 +113,45 @@ func TestCredentialBillingFactsContainOnlySafeScalars(t *testing.T) {
 	require.True(t, b.IsOpenAILongContextBillingEnabled())
 	require.True(t, account.IsOpenAILongContextBillingEnabled())
 }
+
+func TestCredentialBillingFreezesAPIKeyIgnoreDefaultServiceTierDowngradeWithoutRetainingURL(t *testing.T) {
+	relay := &Account{
+		ID:          77,
+		Platform:    PlatformOpenAI,
+		Type:        AccountTypeAPIKey,
+		Credentials: map[string]any{"api_key": "sk-relay-secret", "base_url": "https://relay.example.test/v1"},
+		Extra:       map[string]any{OpenAIIgnoreDefaultServiceTierDowngradeExtraKey: true},
+	}
+	ctx := WithCredentialBillingSnapshot(context.Background())
+	FreezeCredentialBillingAccount(ctx, relay)
+	// Mutating endpoint or opt-in flag mid-request must not reprice the frozen turn.
+	relay.Credentials["base_url"] = "https://api.openai.com/v1"
+	relay.Extra[OpenAIIgnoreDefaultServiceTierDowngradeExtraKey] = false
+
+	billing, err := resolveCredentialBillingAccount(CopyCredentialBillingSnapshot(ctx, context.Background()), nil, relay)
+	require.NoError(t, err)
+	require.Nil(t, billing.Credentials)
+	require.True(t, billing.IsOpenAIIgnoreDefaultServiceTierDowngradeEnabled())
+	require.True(t, billing.IgnoresOpenAIDefaultServiceTierDowngrade())
+	require.Equal(t, "priority", ResolveOpenAIServiceTierBilling(billing, "priority", "default").Billing)
+	require.Equal(t, "flex", ResolveOpenAIServiceTierBilling(billing, "priority", "flex").Billing)
+	raw, err := json.Marshal(billing)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "sk-relay-secret")
+	require.NotContains(t, string(raw), "relay.example.test")
+
+	// Official endpoint must still freeze as false even if the opt-in flag is set.
+	official := &Account{
+		ID:          78,
+		Platform:    PlatformOpenAI,
+		Type:        AccountTypeAPIKey,
+		Credentials: map[string]any{"api_key": "sk-official", "base_url": "https://api.openai.com/v1"},
+		Extra:       map[string]any{OpenAIIgnoreDefaultServiceTierDowngradeExtraKey: true},
+	}
+	officialCtx := WithCredentialBillingSnapshot(context.Background())
+	FreezeCredentialBillingAccount(officialCtx, official)
+	officialBilling, err := resolveCredentialBillingAccount(officialCtx, nil, official)
+	require.NoError(t, err)
+	require.False(t, officialBilling.IsOpenAIIgnoreDefaultServiceTierDowngradeEnabled())
+	require.Equal(t, "default", ResolveOpenAIServiceTierBilling(officialBilling, "priority", "default").Billing)
+}

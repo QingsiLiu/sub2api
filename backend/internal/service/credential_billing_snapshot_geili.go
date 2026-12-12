@@ -13,11 +13,23 @@ type credentialBillingSnapshotKey struct{}
 // credentialBillingFacts is deliberately not an Account clone: no credentials,
 // endpoint URLs, provider state or mutable maps can enter the request snapshot.
 type credentialBillingFacts struct {
-	accountID           int64
-	credentialAccountID int64
-	platform            string
-	accountType         string
-	longContextEnabled  bool
+	accountID                         int64
+	credentialAccountID               int64
+	platform                          string
+	accountType                       string
+	longContextEnabled                bool
+	ignoreDefaultServiceTierDowngrade bool
+}
+
+func newCredentialBillingFacts(selectedID int64, credential *Account) credentialBillingFacts {
+	return credentialBillingFacts{
+		accountID:                         selectedID,
+		credentialAccountID:               credential.ID,
+		platform:                          credential.Platform,
+		accountType:                       credential.Type,
+		longContextEnabled:                credential.IsOpenAILongContextBillingEnabled(),
+		ignoreDefaultServiceTierDowngrade: credential.IsOpenAIIgnoreDefaultServiceTierDowngradeEnabled(),
+	}
 }
 
 type credentialBillingSnapshots struct {
@@ -74,7 +86,7 @@ func freezeCredentialBillingAlias(ctx context.Context, selected, credential *Acc
 	if holder == nil {
 		return
 	}
-	value := credentialBillingFacts{accountID: selected.ID, credentialAccountID: credential.ID, platform: credential.Platform, accountType: credential.Type, longContextEnabled: credential.IsOpenAILongContextBillingEnabled()}
+	value := newCredentialBillingFacts(selected.ID, credential)
 	holder.mu.Lock()
 	if _, exists := holder.facts[selected.ID]; !exists {
 		holder.facts[selected.ID] = value
@@ -100,7 +112,7 @@ func resolveCredentialBillingAccount(ctx context.Context, repo AccountRepository
 				if account.IsShadow() {
 					return nil, ErrCredentialBillingSnapshotMissing
 				}
-				return credentialBillingAccountFromFacts(credentialBillingFacts{accountID: account.ID, credentialAccountID: account.ID, platform: account.Platform, accountType: account.Type, longContextEnabled: account.IsOpenAILongContextBillingEnabled()}), nil
+				return credentialBillingAccountFromFacts(newCredentialBillingFacts(account.ID, account)), nil
 			}
 			return credentialBillingAccountFromFacts(facts), nil
 		}
@@ -114,9 +126,15 @@ func resolveCredentialBillingAccount(ctx context.Context, repo AccountRepository
 	if resolved == nil {
 		return nil, nil
 	}
-	return credentialBillingAccountFromFacts(credentialBillingFacts{accountID: account.ID, credentialAccountID: resolved.ID, platform: resolved.Platform, accountType: resolved.Type, longContextEnabled: resolved.IsOpenAILongContextBillingEnabled()}), nil
+	return credentialBillingAccountFromFacts(newCredentialBillingFacts(account.ID, resolved)), nil
 }
 
 func credentialBillingAccountFromFacts(facts credentialBillingFacts) *Account {
-	return &Account{ID: facts.credentialAccountID, Platform: facts.platform, Type: facts.accountType, Extra: map[string]any{openAILongContextBillingEnabledKey: facts.longContextEnabled}}
+	return &Account{
+		ID:                                           facts.credentialAccountID,
+		Platform:                                     facts.platform,
+		Type:                                         facts.accountType,
+		Extra:                                        map[string]any{openAILongContextBillingEnabledKey: facts.longContextEnabled},
+		frozenIgnoreDefaultServiceTierDowngradeGeili: facts.ignoreDefaultServiceTierDowngrade,
+	}
 }
