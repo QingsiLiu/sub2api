@@ -1,15 +1,15 @@
-## 0.2.29-geili.1（合入官方 v0.2.29，候选待验收）
+## 0.2.29-geili.1（合入官方 v0.2.29，已上生产）
 
 继承生产 `0.2.28-geili.2` 固定 revision `c89b56fc493d094151afc7457447a5a52500c524`（及全部 Geili 二开、管理密钥纵深安全防线与 `0.2.28-geili.2` 三项修复），合入官方 `v0.2.29`（`b0d97176144fddc6e860a011bb43e10397650165`，23 个提交、88 个文件），无新增或修改 SQL 迁移（361 份生产 SQL 迁移逐字节保持一致，详见[上游合并记录](.github/geili/upstream-v0.2.29-20261213.md)）：
 
 - **GPT-6.3 Astra 全链路支持与推理策略增强**：接入 `gpt-6.3-astra` 模型、Codex v0.177.3 元数据、内置定价、白名单（保留 `gpt-reserve`）及 OpenCode 配置模板；分组 `max_reasoning_effort` 上限覆盖 GPT-6.3 持久推理模式与 `configuration_update`；推理强度 `max` 改为默认原样保留。
-- **OpenAI API Key 自定义中转忽略上游 default 档位降级**：支持在创建/编辑/批量编辑及 CRS 同步中为自定义中转地址配置忽略上游 `service_tier=default` 降级（默认关闭，地址变更自动清理），保留 Geili 单账号与批量 `base_url` 主机劫持防护。
+- **OpenAI API Key 自定义中转忽略上游 default 档位降级**：支持在创建/编辑/批量编辑及 CRS 同步中为自定义中转地址配置忽略上游 `service_tier=default` 降级（默认关闭，地址变更自动清理），保留 Geili 单账号与批量 `base_url` 主机劫持防护，并同步适配 Geili 不可变凭据计费快照（仅冻结布尔标量、不保留凭据或 `base_url`）。
 - **OpenAI OAuth 自动用卡分窗口触发与转发模型冷却修复**：支持 5h / 7d 独立触发条件，并修复映射或透传模式下按实际转发模型写入的冷却未生效问题。
 - **Go 1.27.5 与 `golang.org/x/net` v0.64.0 安全升级**：修复 `GO-2026-7052`，同步更新工作流与 Dockerfile 构建镜像。
 
-固定候选 revision `932ed082c5e633225ec22614c31c7ed874b5d8b7`，镜像 `ghcr.io/qingsiliu/sub2api@sha256:01a053ea7c551837cbd34056a4e0a290e6f36de9c627a5ae4d8fb5ab31a0c053`。本地前端 440 文件／3,833 项单测与生产构建、Python 守卫 103 项、后端 `default`／`unit` 全量、`gateway_race`／`billing_race`／`subscription_race` 竞态及 `linux/amd64` 嵌入编译全部通过；候选 CI 首轮全部 9 项任务和 13 道门禁通过（361 份 SQL 迁移核对通过），`Geili · CI` 与 `Security Scan` 均通过。[候选 CI](https://github.com/QingsiLiu/sub2api/actions/runs/49000800685)
+固定 revision `932ed082c5e633225ec22614c31c7ed874b5d8b7`，镜像 `ghcr.io/qingsiliu/sub2api@sha256:01a053ea7c551837cbd34056a4e0a290e6f36de9c627a5ae4d8fb5ab31a0c053`。候选 CI 首轮全部 9 项任务和 13 道门禁通过；同镜像 Stage 40 项安全加固实测、15 项 `v0.2.29` 新特性端到端实测、13 组 1,236 项功能、蓝绿 40 项（长 SSE 1,860.905 秒）、身份与截断 14 项、计费 60 项、旧版交接 41 项、用量 32 项、Go 4 GiB 11 项，以及同镜像 80k A/A 校准（−8.549 ms／1.011526）、直接 Chat（+0.935 ms／1.005095）、默认转发（−7.718 ms／1.006634）与复测重叠 80k（−0.056 ms／1.004081，首轮重叠原始失败完整保留）全部达标、无性能例外。[候选 CI](https://github.com/QingsiLiu/sub2api/actions/runs/49000800685)
 
-生产继续运行固定 `0.2.28-geili.2`；本候选尚未进入 Stage 或生产，文档提交不替换固定候选镜像。
+2026-12-13 16:40:46 AWST（UTC `2026-12-13T08:40:46Z`），固定镜像经 canonical 平滑切入生产绿色 13105，旧 `.28.2` 于 16:50:47 自然退出 0、无 OOM。连续健康 1,394 次全 200；公网 17 项（含公网管理口 `x-api-key` 拦截 403）、保全 11 项通过，新版后台独占、重启 0、Go 4 GiB，361 份生产迁移与会话绑定/R2 备份/异步生图存储一致。预检备份 `/srv/projects/geili-sub2api/.bluegreen/preflight-20261213T083325Z-932ed082`，发布备份 `/srv/projects/geili-sub2api/.bluegreen/20261213T084041Z-932ed082`。[运维报告](https://github.com/QingsiLiu/geili-sub2api/tree/main/docs/reports/upstream-v0229-release-20261213)
 
 ## 0.2.28-geili.2（合入官方 v0.2.28 + Gemini 4 xhigh + 异步生图 S3 缓存刷新与延后扣费，已上生产）
 
