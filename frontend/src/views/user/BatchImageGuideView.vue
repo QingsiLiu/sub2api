@@ -2,6 +2,10 @@
   <AppLayout>
     <TablePageLayout>
       <template #filters>
+        <form v-if="apiKeys.some(k => k.key.includes('*'))" class="mb-3 flex items-center gap-2" @submit.prevent="useSavedKey">
+          <input v-model.trim="savedKey" :aria-label="t('keys.pasteSavedKey')" type="password" autocomplete="off" class="input" :placeholder="t('keys.pasteSavedKey')" required />
+          <button type="submit" class="btn btn-secondary whitespace-nowrap">{{ t('keys.useKey') }}</button>
+        </form>
         <div class="flex flex-col gap-3">
           <div class="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
             <div class="grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[260px_160px_144px_152px] 2xl:w-auto">
@@ -947,12 +951,32 @@ let promptPopoverCloseTimer: ReturnType<typeof setTimeout> | null = null
 let promptPopoverOpenTimer: ReturnType<typeof setTimeout> | null = null
 let activePromptPopoverTarget: HTMLElement | null = null
 
+// Keep pasted credentials in this component only. Never dispatch a masked value.
+const savedKey = ref('')
+const unlocked = ref<Record<number, string>>({})
+async function useSavedKey() {
+  const raw = savedKey.value
+  savedKey.value = ''
+  const matches = apiKeys.value.filter(k => k.status === 'active' && k.group?.platform === 'gemini' &&
+    k.group.allow_batch_image_generation && k.key.includes('*') && raw.endsWith(k.key.slice(-4)))
+  if (matches.length !== 1 || raw.includes('*') || raw.length < 16) {
+    appStore.showError(t('keys.keyMismatch'))
+    return
+  }
+  const id = matches[0].id
+  unlocked.value[id] = raw
+  form.apiKeyId = id
+  await loadAvailableModels()
+  await loadBatchJobs()
+}
+
 const geminiApiKeys = computed(() =>
   apiKeys.value.filter((key) =>
     key.status === 'active' &&
     key.group?.platform === 'gemini' &&
-    key.group?.allow_batch_image_generation === true,
-  ),
+    key.group?.allow_batch_image_generation === true &&
+    (!key.key.includes('*') || !!unlocked.value[key.id]),
+  ).map(k => unlocked.value[k.id] ? { ...k, key: unlocked.value[k.id] } : k),
 )
 
 const batchApiKeyOptions = computed<SelectOption[]>(() => [

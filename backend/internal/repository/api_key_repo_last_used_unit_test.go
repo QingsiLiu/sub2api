@@ -249,3 +249,39 @@ func TestAPIKeyRepository_CreateDuplicateKey(t *testing.T) {
 	err := repo.Create(ctx, second)
 	require.ErrorIs(t, err, service.ErrAPIKeyExists)
 }
+
+func TestAPIKeyVerifierGeili(t *testing.T) {
+	repo, client := newAPIKeyRepoSQLite(t)
+	ctx := context.Background()
+	u := mustCreateAPIKeyRepoUser(t, ctx, client, "key-storage@example.invalid")
+	const raw = "sk-generated-test-only-material"
+	k := &service.APIKey{UserID: u.ID, Key: raw, Name: "fixture", Status: service.StatusActive}
+	require.NoError(t, repo.Create(ctx, k))
+	require.Equal(t, raw, k.Key)
+	saved, err := repo.GetByID(ctx, k.ID)
+	require.NoError(t, err)
+	require.Equal(t, service.StoredAPIKeyGeili(raw), saved.Key)
+	require.NotContains(t, saved.Key, raw)
+	for _, lookup := range []func(context.Context, string) (*service.APIKey, error){repo.GetByKey, repo.GetByKeyForAuth} {
+		got, err := lookup(ctx, raw)
+		require.NoError(t, err)
+		require.Equal(t, k.ID, got.ID)
+		for _, invalid := range []string{saved.Key, service.MaskAPIKeyGeili(saved.Key), "", raw + "x"} {
+			_, err = lookup(ctx, invalid)
+			require.ErrorIs(t, err, service.ErrAPIKeyNotFound)
+		}
+	}
+	legacy, err := client.APIKey.Create().SetUserID(u.ID).SetKey("legacy-test-only-value").SetName("legacy").Save(ctx)
+	require.NoError(t, err)
+	t.Setenv("GEILI_VERIFIERS_ONLY", "0")
+	_, err = repo.GetByKeyForAuth(ctx, legacy.Key)
+	require.NoError(t, err)
+	t.Setenv("GEILI_VERIFIERS_ONLY", "1")
+	_, err = repo.GetByKeyForAuth(ctx, legacy.Key)
+	require.ErrorIs(t, err, service.ErrAPIKeyNotFound)
+	_, err = repo.GetByKeyForAuth(ctx, raw)
+	require.NoError(t, err)
+	require.NoError(t, repo.Delete(ctx, k.ID))
+	_, err = repo.GetByKeyForAuth(ctx, raw)
+	require.ErrorIs(t, err, service.ErrAPIKeyNotFound)
+}

@@ -88,6 +88,7 @@ vi.mock('@/stores/app', () => ({
   useAppStore: () => ({
     showError,
     showSuccess,
+    showInfo: vi.fn(),
   }),
 }))
 
@@ -117,7 +118,7 @@ vi.mock('vue-i18n', async () => {
 const createApiKey = (): ApiKey => ({
   id: 1,
   user_id: 1,
-  key: 'sk-test-key',
+  key: 'sk-********-key',
   name: 'test-key',
   group_id: null,
   status: 'active',
@@ -299,6 +300,13 @@ const getButtonByText = (wrapper: VueWrapper, text: string) => {
   return button
 }
 
+async function enterSavedKey(wrapper: VueWrapper) {
+  const input = wrapper.get('input[type="password"]')
+  await input.setValue('sk-test-key')
+  await input.element.closest('form')?.dispatchEvent(new Event('submit', { cancelable: true }))
+  await flushPromises()
+}
+
 describe('user KeysView column settings', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -367,7 +375,8 @@ describe('user KeysView column settings', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     const wrapper = await mountView()
     await getButtonByText(wrapper, 'keys.useKey').trigger('click')
-    expect(wrapper.getComponent(UseKeyModal).props()).toMatchObject({ show: true, platform: 'composite', apiKey: key.key })
+    await enterSavedKey(wrapper)
+    expect(wrapper.getComponent(UseKeyModal).props()).toMatchObject({ show: true, platform: 'composite', apiKey: 'sk-test-key' })
     wrapper.getComponent(UseKeyModal).vm.$emit('close')
 
     await getButtonByText(wrapper, 'keys.importToCcSwitch').trigger('click')
@@ -379,7 +388,7 @@ describe('user KeysView column settings', () => {
     const params = new URL(String(open.mock.calls[0][0])).searchParams
     expect(params.get('app')).toBe('codex')
     expect(params.get('model')).toBe('gpt-6-astra')
-    expect(params.get('apiKey')).toBe(key.key)
+    expect(params.get('apiKey')).toBe('REPLACE_IN_CLIENT')
     wrapper.unmount()
   })
 
@@ -466,7 +475,7 @@ describe('user KeysView column settings', () => {
         const [, provider] = config.split('[model_providers.sub2api]\n')
         expect(provider).toContain(`\nsupports_websockets = ${webSocket}\n`)
         expect(provider).toContain(`base_url = "${window.location.origin}"`)
-        expect(provider).toContain('experimental_bearer_token = "sk-test-key"')
+        expect(provider).toContain('experimental_bearer_token = "REPLACE_IN_CLIENT"')
       }
     } finally {
       open.mockRestore()
@@ -772,9 +781,12 @@ describe('user KeysView column settings', () => {
       await wrapper.get('#key-form').trigger('submit')
       expect(keysAPI.create).not.toHaveBeenCalled()
       groupSelect(wrapper).vm.$emit('update:modelValue', 2)
-      vi.mocked(keysAPI.create).mockResolvedValue({ ...createApiKey(), group_id: 2 })
+      vi.mocked(keysAPI.create).mockResolvedValue({ ...createApiKey(), key: 'sk-issued-once-only', group_id: 2 })
       await wrapper.get('#key-form').trigger('submit')
       await flushPromises()
+      expect(wrapper.text()).toContain('sk-issued-once-only')
+      await wrapper.get('[data-test="close-dialog"]').trigger('click')
+      expect(wrapper.text()).not.toContain('sk-issued-once-only')
       const args = vi.mocked(keysAPI.create).mock.calls[0]
       expect(args.slice(0, 2)).toEqual(['My key', 2])
       expect(args.at(-1)).toEqual({ billing_source: 'balance', routing_mode: 'single', group_ids: undefined })
@@ -826,7 +838,7 @@ describe('user KeysView column settings', () => {
       const gpt = wrapper.get('[data-test="key-group-choice"][data-panel="gpt"]')
       await national.setValue(true)
       await gpt.setValue(true)
-      vi.mocked(keysAPI.create).mockResolvedValue(createApiKey())
+      vi.mocked(keysAPI.create).mockResolvedValue({ ...createApiKey(), key: 'sk-issued-once-only' })
       await wrapper.get('#key-form').trigger('submit')
       await flushPromises()
       const args = vi.mocked(keysAPI.create).mock.calls[0]
@@ -842,7 +854,7 @@ describe('user KeysView column settings', () => {
       await gptChoices[1].setValue(true)
       const gptMoveUp = wrapper.findAll('[data-panel="gpt"][aria-label="keys.moveUp"]')
       await gptMoveUp[1].trigger('click')
-      vi.mocked(keysAPI.create).mockResolvedValue(createApiKey())
+      vi.mocked(keysAPI.create).mockResolvedValue({ ...createApiKey(), key: 'sk-issued-once-only' })
       await wrapper.get('#key-form').trigger('submit')
       await flushPromises()
       expect(vi.mocked(keysAPI.create).mock.calls[0].at(-1)).toEqual({

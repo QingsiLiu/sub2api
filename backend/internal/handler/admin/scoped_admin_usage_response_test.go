@@ -32,7 +32,7 @@ func TestScopedAdminUsageListDoesNotGrantNestedResourceRead(t *testing.T) {
 	privateSub := &service.UserSubscription{ID: 10, User: privateUser, Group: privateGroup, DailyUsageUSD: 100}
 	privateAccount := &service.Account{ID: 11, Name: "private-account-name", Credentials: map[string]any{"access_token": "private-account-token"}}
 	for _, scoped := range []bool{true, false} {
-		t.Run(map[bool]string{true: "受限用量读取", false: "完整管理员保留响应"}[scoped], func(t *testing.T) {
+		t.Run(map[bool]string{true: "受限用量读取", false: "完整管理员保留业务字段并隐藏密钥"}[scoped], func(t *testing.T) {
 			repo := &scopedUsageResponseRepo{records: []service.UsageLog{{ID: 12, UserID: 7, APIKeyID: 8, AccountID: 11, RequestID: "request-public", RequestedModel: "requested-model", Model: "effective-model", InputTokens: 123, OutputTokens: 456, TotalCost: 1.25, ActualCost: 1, User: privateUser, APIKey: privateKey, Group: privateGroup, Subscription: privateSub, Account: privateAccount}}}
 			h := NewUsageHandler(service.NewUsageService(repo, nil, nil, nil), nil, nil, nil)
 			r := gin.New()
@@ -67,7 +67,8 @@ func TestScopedAdminUsageListDoesNotGrantNestedResourceRead(t *testing.T) {
 					require.NotContains(t, item, field)
 				}
 			} else {
-				require.Contains(t, w.Body.String(), "private-api-key-secret")
+				require.NotContains(t, w.Body.String(), "private-api-key-secret")
+				require.Contains(t, w.Body.String(), "sk-********cret")
 				require.Contains(t, w.Body.String(), "private-email@example.invalid")
 				require.Contains(t, item, "user")
 				require.Contains(t, item, "api_key")

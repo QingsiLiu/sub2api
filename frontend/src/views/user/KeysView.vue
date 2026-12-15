@@ -115,30 +115,8 @@
             <span class="font-mono text-xs text-gray-500 dark:text-gray-400">#{{ value }}</span>
           </template>
 
-          <template #cell-key="{ value, row }">
-            <div class="flex items-center gap-2">
-              <code class="code text-xs">
-                {{ maskApiKey(value) }}
-              </code>
-              <button
-                @click="copyToClipboard(value, row.id)"
-                class="rounded-lg p-1 transition-colors hover:bg-gray-100 dark:hover:bg-dark-700"
-                :class="
-                  copiedKeyId === row.id
-                    ? 'text-green-500'
-                    : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
-                "
-                :title="copiedKeyId === row.id ? t('keys.copied') : t('keys.copyToClipboard')"
-              >
-                <Icon
-                  v-if="copiedKeyId === row.id"
-                  name="check"
-                  size="sm"
-                  :stroke-width="2"
-                />
-                <Icon v-else name="clipboard" size="sm" />
-              </button>
-            </div>
+          <template #cell-key="{ value }">
+            <code class="code text-xs">{{ value }}</code>
           </template>
 
           <template #cell-name="{ value, row }">
@@ -413,7 +391,7 @@
             <div class="flex items-center gap-1">
               <!-- Use Key Button -->
               <button
-                @click="openUseKeyModal(row)"
+                @click="keyAction = row"
                 class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-green-50 hover:text-green-600 dark:hover:bg-green-900/20 dark:hover:text-green-400"
               >
                 <Icon name="terminal" size="sm" />
@@ -629,39 +607,6 @@
             :aria-label="t('keys.subscriptionLabel')"
           />
           <p class="input-hint">{{ t('keys.subscriptionHint') }}</p>
-        </div>
-
-        <!-- Custom Key Section (only for create) -->
-        <div v-if="!showEditModal" class="space-y-3">
-          <div class="flex items-center justify-between">
-            <label class="input-label mb-0">{{ t('keys.customKeyLabel') }}</label>
-            <button
-              type="button"
-              @click="formData.use_custom_key = !formData.use_custom_key"
-              :class="[
-                'relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
-                formData.use_custom_key ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
-              ]"
-            >
-              <span
-                :class="[
-                  'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
-                  formData.use_custom_key ? 'translate-x-4' : 'translate-x-0'
-                ]"
-              />
-            </button>
-          </div>
-          <div v-if="formData.use_custom_key">
-            <input
-              v-model="formData.custom_key"
-              type="text"
-              class="input font-mono"
-              :placeholder="t('keys.customKeyPlaceholder')"
-              :class="{ 'border-red-500 dark:border-red-500': customKeyError }"
-            />
-            <p v-if="customKeyError" class="mt-1 text-sm text-red-500">{{ customKeyError }}</p>
-            <p v-else class="input-hint">{{ t('keys.customKeyHint') }}</p>
-          </div>
         </div>
 
         <div v-if="showEditModal">
@@ -1121,6 +1066,24 @@
     />
 
     <!-- Use Key Modal -->
+    <BaseDialog :show="!!issuedKey" :title="t('keys.keyCreatedSuccess')" width="narrow" @close="issuedKey = null">
+      <div v-if="issuedKey" class="space-y-4">
+        <p>{{ t('keys.saveKeyNow') }}</p>
+        <code class="code block select-all break-all">{{ issuedKey.key }}</code>
+        <button type="button" class="btn btn-primary" @click="copyToClipboard(issuedKey.key, issuedKey.id)">
+          {{ copiedKeyId === issuedKey.id ? t('keys.copied') : t('keys.copyToClipboard') }}
+        </button>
+      </div>
+    </BaseDialog>
+    <BaseDialog :show="!!keyAction" :title="t('keys.pasteSavedKey')" width="narrow" @close="clearKeyAction">
+      <form v-if="keyAction" class="space-y-3" @submit.prevent="applyKeyAction">
+        <label class="block">
+          <span>{{ keyAction.name }} · {{ keyAction.key }}</span>
+          <input v-model.trim="manualKey" class="input mt-2" type="password" autocomplete="off" required />
+        </label>
+        <button type="submit" class="btn btn-primary">{{ t('keys.useKey') }}</button>
+      </form>
+    </BaseDialog>
     <UseKeyModal
       :show="showUseKeyModal"
       :api-key="selectedKey?.key || ''"
@@ -1298,7 +1261,6 @@ import BulkEditKeysModal from '@/components/keys/BulkEditKeysModal.vue'
 import type { Column } from '@/components/common/types'
 import type { BatchApiKeyUsageStats } from '@/api/usage'
 import { formatDateTime } from '@/utils/format'
-import { maskApiKey } from '@/utils/maskApiKey'
 import { KEY_GROUP_PROVIDERS, getKeyGroupProvider, type KeyGroupProvider } from '@/utils/keyGroupProviders'
 import { normalizeCompositeGroupIds, replaceCompositeGroup, selectedUsagePanels } from '@/utils/usagePanels'
 import {
@@ -1501,6 +1463,24 @@ const ccsClientOptions = computed(() => selectingCodexTransport.value
       { clientType: 'claude', icon: 'terminal', label: 'claudeCode' },
       { clientType: 'gemini', icon: 'sparkles', label: 'geminiCli' }
     ] as const)
+const issuedKey = ref<ApiKey | null>(null)
+const keyAction = ref<ApiKey | null>(null)
+const manualKey = ref('')
+const clearKeyAction = () => {
+  manualKey.value = ''
+  keyAction.value = null
+}
+const applyKeyAction = () => {
+  const action = keyAction.value
+  if (!action) return
+  if (!manualKey.value || manualKey.value.includes('*') || !manualKey.value.endsWith(action.key.slice(-4))) {
+    appStore.showError(t('keys.keyMismatch'))
+    return
+  }
+  const row = { ...action, key: manualKey.value }
+  clearKeyAction()
+  openUseKeyModal(row)
+}
 const selectedKey = ref<ApiKey | null>(null)
 const copiedKeyId = ref<number | null>(null)
 const groupSelectorKeyId = ref<number | null>(null)
@@ -1534,8 +1514,6 @@ const formData = ref({
   subscription_id: null as number | null,
   route_preferences: {} as Record<string, string>,
   status: 'active' as 'active' | 'inactive',
-  use_custom_key: false,
-  custom_key: '',
   enable_ip_restriction: false,
   ip_whitelist: '',
   ip_blacklist: '',
@@ -1550,22 +1528,6 @@ const formData = ref({
   enable_expiration: false,
   expiration_preset: '30' as '7' | '30' | '90' | 'custom',
   expiration_date: ''
-})
-
-// 自定义Key验证
-const customKeyError = computed(() => {
-  if (!formData.value.use_custom_key || !formData.value.custom_key) {
-    return ''
-  }
-  const key = formData.value.custom_key
-  if (key.length < 16) {
-    return t('keys.customKeyTooShort')
-  }
-  // 检查字符：只允许字母、数字、下划线、连字符
-  if (!/^[a-zA-Z0-9_-]+$/.test(key)) {
-    return t('keys.customKeyInvalidChars')
-  }
-  return ''
 })
 
 const statusOptions = computed(() => [
@@ -1809,7 +1771,7 @@ const loadApiKeys = async () => {
       sort_by?: string
       sort_order?: 'asc' | 'desc'
     } = {}
-    if (filterSearch.value) filters.search = filterSearch.value
+    if (filterSearch.value) filters.search = filterSearch.value.startsWith('sk-') ? filterSearch.value.slice(-4) : filterSearch.value
     if (filterStatus.value) filters.status = filterStatus.value
     if (filterGroupId.value !== '') filters.group_id = filterGroupId.value
     filters.sort_by = sortState.value.sort_by
@@ -1930,8 +1892,6 @@ const editKey = (key: ApiKey) => {
     subscription_id: key.subscription_id ?? null,
     route_preferences: { ...(key.route_preferences ?? {}) },
     status: key.status === 'quota_exhausted' || key.status === 'expired' ? 'inactive' : key.status,
-    use_custom_key: false,
-    custom_key: '',
     enable_ip_restriction: hasIPRestriction,
     ip_whitelist: (key.ip_whitelist || []).join('\n'),
     ip_blacklist: (key.ip_blacklist || []).join('\n'),
@@ -2046,18 +2006,6 @@ const handleSubmit = async () => {
     return
   }
 
-  // Validate custom key if enabled
-  if (!showEditModal.value && formData.value.use_custom_key) {
-    if (!formData.value.custom_key) {
-      appStore.showError(t('keys.customKeyRequired'))
-      return
-    }
-    if (customKeyError.value) {
-      appStore.showError(customKeyError.value)
-      return
-    }
-  }
-
   // Parse IP lists only if IP restriction is enabled
   const parseIPList = (text: string): string[] =>
     text.split('\n').map(ip => ip.trim()).filter(ip => ip.length > 0)
@@ -2124,11 +2072,10 @@ const handleSubmit = async () => {
       await keysAPI.update(selectedKey.value.id, updates)
       appStore.showSuccess(t('keys.keyUpdatedSuccess'))
     } else {
-      const customKey = formData.value.use_custom_key ? formData.value.custom_key : undefined
-      await keysAPI.create(
+      const created = await keysAPI.create(
         formData.value.name,
         formData.value.group_id,
-        customKey,
+        undefined,
         ipWhitelist,
         ipBlacklist,
         quota,
@@ -2138,7 +2085,8 @@ const handleSubmit = async () => {
         routePreferences,
         { billing_source: formData.value.billing_source || undefined, routing_mode: formData.value.routing_mode, group_ids: formData.value.routing_mode === 'composite' ? formData.value.group_ids : undefined }
       )
-      appStore.showSuccess(t('keys.keyCreatedSuccess'))
+      if (created?.key && !created.key.includes('*')) issuedKey.value = created
+      else appStore.showError(t('keys.keyMismatch'))
       // Only advance tour if active, on submit step, and creation succeeded
       if (onboardingStore.isCurrentStep('[data-tour="key-form-submit"]')) {
         onboardingStore.nextStep(500)
@@ -2188,8 +2136,6 @@ const closeModals = () => {
     subscription_id: null,
     route_preferences: {} as Record<string, string>,
     status: 'active',
-    use_custom_key: false,
-    custom_key: '',
     enable_ip_restriction: false,
     ip_whitelist: '',
     ip_blacklist: '',
@@ -2295,11 +2241,11 @@ const executeCcsImport = (row: ApiKey, clientType: CcSwitchClientType) => {
     platform,
     clientType,
     providerName,
-    apiKey: row.key,
     usageScript
   })
 
   try {
+    appStore.showInfo(t('keys.ccsManualKey'), 10000)
     window.open(deeplink, '_self')
 
     // Check if the protocol handler worked by detecting if we're still focused

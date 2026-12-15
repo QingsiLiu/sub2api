@@ -19,7 +19,6 @@ export interface CcSwitchImportDeeplinkInput {
   platform?: GroupPlatform | null
   clientType: CcSwitchClientType
   providerName: string
-  apiKey: string
   usageScript: string
 }
 
@@ -109,15 +108,17 @@ export function resolveCcSwitchImportConfig(
 
 export function buildCcSwitchImportDeeplink(input: CcSwitchImportDeeplinkInput): string {
   const config = resolveCcSwitchImportConfig(input.platform, input.clientType, input.baseUrl)
+  // URI handlers, browser history and OS logs must never receive a real key.
+  const placeholder = 'REPLACE_IN_CLIENT'
   const entries: [string, string][] = [
     ['resource', 'provider'],
     ['app', config.app],
     ['name', input.providerName],
     ['homepage', input.baseUrl],
     ['endpoint', config.endpoint],
-    ['apiKey', input.apiKey],
+    ['apiKey', placeholder],
     ['configFormat', 'json'],
-    ['usageEnabled', 'true'],
+    ['usageEnabled', 'false'],
     ['usageScript', btoa(input.usageScript)],
     ['usageAutoInterval', '30']
   ]
@@ -140,7 +141,7 @@ web_search = "live"
 name = "Sub2API"
 base_url = ${JSON.stringify(config.endpoint)}
 wire_api = "responses"
-${transport}${buildCodexApiKeyAuthConfig(input.apiKey)}
+${transport}${buildCodexApiKeyAuthConfig(placeholder)}
 `
     const payload = JSON.stringify({ config: codexConfig })
     const bytes = new TextEncoder().encode(payload)

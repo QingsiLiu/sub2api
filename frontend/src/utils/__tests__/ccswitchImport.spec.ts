@@ -24,7 +24,6 @@ describe('ccswitchImport utils', () => {
   const baseInput = {
     baseUrl: 'https://api.example.com',
     providerName: 'Sub2API',
-    apiKey: 'sk-test',
     usageScript: 'return true'
   }
 
@@ -69,17 +68,15 @@ describe('ccswitchImport utils', () => {
     expect(payload.config.split('[model_providers.')[0]).toContain('web_search = "live"')
     expect(payload.config).toContain('requires_openai_auth = false')
     expect(payload.config).not.toContain('supports_websockets')
-    expect(payload.config).toContain('experimental_bearer_token = "sk-test"')
+    expect(payload.config).toContain('experimental_bearer_token = "REPLACE_IN_CLIENT"')
     expect(payload.config).toContain('"x-openai-actor-authorization" = "local-image-extension"')
     // Global feature choices are preserved by CC Switch, not imported per provider.
     expect(payload.config).not.toContain('[features]')
   })
 
-  it('encodes embedded Codex configuration as UTF-8 and escapes TOML strings', () => {
-    const apiKey = 'sk-"test\\key'
+  it('encodes embedded Codex configuration as UTF-8 and never sends a credential', () => {
     const params = paramsFromDeeplink(buildCcSwitchImportDeeplink({
       ...baseInput,
-      apiKey,
       baseUrl: 'https://example.com/网关',
       platform: 'openai',
       clientType: 'claude'
@@ -87,8 +84,9 @@ describe('ccswitchImport utils', () => {
     const bytes = Uint8Array.from(atob(params.get('config') || ''), (char) => char.charCodeAt(0))
     const payload = JSON.parse(new TextDecoder().decode(bytes)) as { config: string }
     expect(payload.config).toContain('base_url = "https://example.com/网关"')
-    expect(payload.config).toContain(`experimental_bearer_token = ${JSON.stringify(apiKey)}`)
-    expect(params.get('apiKey')).toBe(apiKey)
+    expect(payload.config).toContain(`experimental_bearer_token = "REPLACE_IN_CLIENT"`)
+    expect(params.get('apiKey')).toBe('REPLACE_IN_CLIENT')
+    expect(params.get('usageEnabled')).toBe('false')
   })
 
   it.each([
@@ -172,7 +170,6 @@ describe('CC Switch usage script', () => {
           platform,
           clientType: platform === 'gemini' ? 'gemini' : 'claude',
           providerName: 'Sub2API',
-          apiKey: 'sk-test',
           usageScript: CC_SWITCH_USAGE_SCRIPT
         })
       ).get('endpoint') as string

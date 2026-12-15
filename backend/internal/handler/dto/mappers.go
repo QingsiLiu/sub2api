@@ -84,7 +84,7 @@ func APIKeyFromService(k *service.APIKey) *APIKey {
 	out := &APIKey{
 		ID:             k.ID,
 		UserID:         k.UserID,
-		Key:            k.Key,
+		Key:            service.MaskAPIKeyGeili(k.Key), // geili hook: every read, including nested and admin DTOs
 		Name:           k.Name,
 		GroupID:        k.GroupID,
 		SubscriptionID: k.SubscriptionID,

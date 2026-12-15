@@ -21,6 +21,13 @@ func executeUserIdempotentJSON(
 	ttl time.Duration,
 	execute func(context.Context) (any, error),
 ) {
+	executeUserIdempotentProjectedJSON(c, scope, payload, ttl, execute, func(v any, _ bool) any { return v })
+}
+
+// geili hook: permit a one-time response only after the masked result was
+// persisted. The projection never enters the idempotency store.
+func executeUserIdempotentProjectedJSON(c *gin.Context, scope string, payload any, ttl time.Duration,
+	execute func(context.Context) (any, error), project func(any, bool) any) {
 	coordinator := service.DefaultIdempotencyCoordinator()
 	if coordinator == nil {
 		data, err := execute(c.Request.Context())
@@ -28,7 +35,7 @@ func executeUserIdempotentJSON(
 			response.ErrorFrom(c, err)
 			return
 		}
-		response.Success(c, data)
+		response.Success(c, project(data, false))
 		return
 	}
 
@@ -61,5 +68,5 @@ func executeUserIdempotentJSON(
 	if result != nil && result.Replayed {
 		c.Header("X-Idempotency-Replayed", "true")
 	}
-	response.Success(c, result.Data)
+	response.Success(c, project(result.Data, result.Replayed))
 }

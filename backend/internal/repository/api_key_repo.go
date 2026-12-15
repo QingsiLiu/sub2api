@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"strings"
 	"time"
 
@@ -45,7 +46,7 @@ func (r *apiKeyRepository) activeQuery() *dbent.APIKeyQuery {
 func (r *apiKeyRepository) Create(ctx context.Context, key *service.APIKey) error {
 	builder := r.client.APIKey.Create().
 		SetUserID(key.UserID).
-		SetKey(key.Key).
+		SetKey(service.StoredAPIKeyGeili(key.Key)). // geili hook: persist only the verifier
 		SetName(key.Name).
 		SetStatus(key.Status).
 		SetNillableGroupID(key.GroupID).
@@ -140,15 +141,17 @@ func (r *apiKeyRepository) GetKeyAndOwnerID(ctx context.Context, id int64) (stri
 }
 
 func (r *apiKeyRepository) GetByKey(ctx context.Context, key string) (*service.APIKey, error) {
-	m, err := r.activeQuery().
-		Where(apikey.KeyEQ(key)).
+	if key == "" || service.ReservedAPIKeyGeili(key) {
+		return nil, service.ErrAPIKeyNotFound
+	}
+	query := r.activeQuery().
 		WithUser(func(q *dbent.UserQuery) {
 			q.WithAllowedGroups(func(gq *dbent.GroupQuery) {
 				gq.Select(group.FieldID)
 			})
 		}).
-		WithGroup().
-		Only(ctx)
+		WithGroup()
+	m, err := lookupStoredAPIKeyGeili(ctx, query, key)
 	if err != nil {
 		if dbent.IsNotFound(err) {
 			return nil, service.ErrAPIKeyNotFound
@@ -163,8 +166,10 @@ func (r *apiKeyRepository) GetByKey(ctx context.Context, key string) (*service.A
 }
 
 func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*service.APIKey, error) {
-	m, err := r.activeQuery().
-		Where(apikey.KeyEQ(key)).
+	if key == "" || service.ReservedAPIKeyGeili(key) {
+		return nil, service.ErrAPIKeyNotFound
+	}
+	query := r.activeQuery().
 		Select(
 			apikey.FieldID,
 			apikey.FieldUserID,
@@ -275,8 +280,8 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 				// OpenAI 选号从 ctx 分组读取隐私门，漏选会放行未设置隐私的账号。
 				group.FieldRequirePrivacySet,
 			)
-		}).
-		Only(ctx)
+		})
+	m, err := lookupStoredAPIKeyGeili(ctx, query, key)
 	if err != nil {
 		if dbent.IsNotFound(err) {
 			return nil, service.ErrAPIKeyNotFound
@@ -678,7 +683,7 @@ func (r *apiKeyRepository) CountByUserID(ctx context.Context, userID int64) (int
 }
 
 func (r *apiKeyRepository) ExistsByKey(ctx context.Context, key string) (bool, error) {
-	count, err := r.activeQuery().Where(apikey.KeyEQ(key)).Count(ctx)
+	count, err := r.activeQuery().Where(apikey.KeyIn(service.StoredAPIKeyGeili(key), key)).Count(ctx)
 	return count > 0, err
 }
 
@@ -1124,4 +1129,14 @@ func derefString(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// Try only the verifier on the normal path. Remove the legacy fallback
+// after every installation has run the explicit post-cutover conversion.
+func lookupStoredAPIKeyGeili(ctx context.Context, query *dbent.APIKeyQuery, key string) (*dbent.APIKey, error) {
+	m, err := query.Clone().Where(apikey.KeyEQ(service.StoredAPIKeyGeili(key))).Only(ctx)
+	if dbent.IsNotFound(err) && os.Getenv("GEILI_VERIFIERS_ONLY") != "1" {
+		return query.Where(apikey.KeyEQ(key)).Only(ctx)
+	}
+	return m, err
 }

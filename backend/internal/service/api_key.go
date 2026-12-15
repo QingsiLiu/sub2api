@@ -35,7 +35,7 @@ type APIKey struct {
 	CompositeRoute   *CompositeRouteDecision `json:"-"`
 	ID               int64
 	UserID           int64
-	Key              string
+	Key              string `json:"-"` // geili hook: only the issuance DTO may expose the secret
 	Name             string
 	GroupID          *int64
 	SubscriptionID   *int64

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
@@ -192,6 +193,10 @@ func (s *APIKeyService) StopAuthCacheInvalidationSubscriber() {
 }
 
 func (s *APIKeyService) authCacheKey(key string) string {
+	// geili hook: stored verifiers and raw credentials invalidate the same entry.
+	if len(key) == len(storedKeyPrefixGeili)+64+5 && strings.HasPrefix(key, storedKeyPrefixGeili) {
+		return key[len(storedKeyPrefixGeili) : len(storedKeyPrefixGeili)+64]
+	}
 	sum := sha256.Sum256([]byte(key))
 	return hex.EncodeToString(sum[:])
 }

@@ -206,13 +206,18 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 		return
 	}
 
+	// geili hook: issued credentials must have server-generated entropy.
+	// In particular, a leaked credential must never be chosen again on creation.
+	if req.CustomKey != nil && *req.CustomKey != "" {
+		response.BadRequest(c, "Custom API keys are disabled. Create a random key instead.")
+		return
+	}
 	svcReq := service.CreateAPIKeyRequest{
 		BillingSource: req.BillingSource, RoutingMode: req.RoutingMode, GroupIDs: req.GroupIDs,
 		Name:             req.Name,
 		GroupID:          req.GroupID,
 		SubscriptionID:   req.SubscriptionID,
 		RoutePreferences: req.RoutePreferences,
-		CustomKey:        req.CustomKey,
 		IPWhitelist:      req.IPWhitelist,
 		IPBlacklist:      req.IPBlacklist,
 		ExpiresInDays:    req.ExpiresInDays,
@@ -230,12 +235,18 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 		svcReq.RateLimit7d = *req.RateLimit7d
 	}
 
-	executeUserIdempotentJSON(c, "user.api_keys.create", req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
+	// geili hook: request-local secret is never persisted for a retry.
+	c.Header("Cache-Control", "no-store")
+	var issued string
+	executeUserIdempotentProjectedJSON(c, "user.api_keys.create", req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		key, err := h.apiKeyService.Create(ctx, subject.UserID, svcReq)
 		if err != nil {
 			return nil, err
 		}
+		issued = key.Key
 		return dto.APIKeyFromService(key).Localized(c.GetHeader("Accept-Language")), nil
+	}, func(data any, replayed bool) any {
+		return projectIssuedKeyGeili(data, issued, replayed)
 	})
 }
 
@@ -377,4 +388,23 @@ func (h *APIKeyHandler) GetUserGroupRates(c *gin.Context) {
 	}
 
 	response.Success(c, rates)
+}
+
+// Old idempotency rows may predate masking. Never echo their key field.
+func projectIssuedKeyGeili(data any, issued string, replayed bool) any {
+	switch v := data.(type) {
+	case *dto.APIKey:
+		out := *v
+		if !replayed && issued != "" {
+			out.Key = issued
+		} else {
+			out.Key = "***"
+		}
+		return &out
+	case map[string]any:
+		v["key"] = "***"
+		return v
+	default:
+		return nil
+	}
 }

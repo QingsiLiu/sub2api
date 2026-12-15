@@ -11,8 +11,7 @@ import (
 
 // redactAdminAPIKeyForMachineGeili masks plaintext user API keys when an admin
 // endpoint is called with a machine admin API key (admin_api_key or adm_sc_*),
-// preventing mass user-key harvesting if a machine key ever leaks, while leaving
-// interactive browser JWT admin sessions unaffected.
+// preventing mass user-key harvesting if a machine key ever leaks, in addition to the DTO mask applied to every session.
 func redactAdminAPIKeyForMachineGeili(c *gin.Context, item *dto.APIKey) {
 	if c == nil || item == nil || item.Key == "" {
 		return

@@ -41,19 +41,20 @@ func TestMachineAdminKeyMasksUserAndGroupAPIKeysGeili(t *testing.T) {
 			r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 			require.Equal(t, http.StatusOK, w.Code, path)
 			require.NotContains(t, w.Body.String(), "sk-4629abcdef12345678ac8", path)
-			require.Contains(t, w.Body.String(), "sk-462...8ac8", path)
+			require.Contains(t, w.Body.String(), "sk-***...8ac8", path)
 			require.Contains(t, w.Body.String(), `"***"`, path)
 		}
 	})
 
-	t.Run("human_jwt_session_keeps_full_api_keys_for_ui", func(t *testing.T) {
+	t.Run("interactive_admin_also_gets_only_masked_keys", func(t *testing.T) {
 		r := gin.New()
 		r.GET("/api/v1/admin/users/:id/api-keys", userHandler.GetUserAPIKeys)
 
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/admin/users/245/api-keys", nil))
 		require.Equal(t, http.StatusOK, w.Code)
-		require.Contains(t, w.Body.String(), "sk-4629abcdef12345678ac8")
+		require.NotContains(t, w.Body.String(), "sk-4629abcdef12345678ac8")
+		require.Contains(t, w.Body.String(), "sk-********8ac8")
 	})
 }
 
