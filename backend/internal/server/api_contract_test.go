@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -213,10 +214,19 @@ func TestAPIContracts(t *testing.T) {
 			}`,
 		},
 		{
+			name:       "POST /api/v1/keys rejects a custom key",
+			method:     http.MethodPost,
+			path:       "/api/v1/keys",
+			body:       `{"name":"Key One","custom_key":"sk_custom_1234567890"}`,
+			headers:    map[string]string{"Content-Type": "application/json"},
+			wantStatus: http.StatusBadRequest,
+			wantJSON:   `{"code":400,"message":"Custom API keys are disabled. Create a random key instead."}`,
+		},
+		{
 			name:   "POST /api/v1/keys",
 			method: http.MethodPost,
 			path:   "/api/v1/keys",
-			body:   `{"name":"Key One","custom_key":"sk_custom_1234567890"}`,
+			body:   `{"name":"Key One"}`,
 			headers: map[string]string{
 				"Content-Type": "application/json",
 			},
@@ -227,7 +237,7 @@ func TestAPIContracts(t *testing.T) {
 				"data": {
 					"id": 100,
 					"user_id": 1,
-					"key": "sk_custom_1234567890",
+					"key": "__generated_key__",
 					"name": "Key One",
                     "routing_mode": "single",
 					"group_id": null,
@@ -279,7 +289,7 @@ func TestAPIContracts(t *testing.T) {
 						{
 							"id": 100,
 							"user_id": 1,
-							"key": "sk_custom_1234567890",
+							"key": "sk-********7890",
 							"name": "Key One",
                     "routing_mode": "single",
 							"group_id": null,
@@ -1451,9 +1461,17 @@ func TestAPIContracts(t *testing.T) {
 				tt.setup(t, deps)
 			}
 
-			status, body := doRequest(t, deps.router, tt.method, tt.path, tt.body, tt.headers)
+			status, body, headers := doRequest(t, deps.router, tt.method, tt.path, tt.body, tt.headers)
 			require.Equal(t, tt.wantStatus, status)
-			require.JSONEq(t, tt.wantJSON, body)
+			want := tt.wantJSON
+			if strings.Contains(want, "__generated_key__") {
+				key, err := deps.apiKeyRepo.GetByID(t.Context(), 100)
+				require.NoError(t, err)
+				require.Regexp(t, "^sk-[0-9a-f]{64}$", key.Key)
+				require.Equal(t, "no-store", headers.Get("Cache-Control"))
+				want = strings.Replace(want, "__generated_key__", key.Key, 1)
+			}
+			require.JSONEq(t, want, body)
 		})
 	}
 }
@@ -1597,7 +1615,7 @@ func newContractDeps(t *testing.T) *contractDeps {
 	}
 }
 
-func doRequest(t *testing.T, router http.Handler, method, path, body string, headers map[string]string) (int, string) {
+func doRequest(t *testing.T, router http.Handler, method, path, body string, headers map[string]string) (int, string, http.Header) {
 	t.Helper()
 
 	req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
@@ -1611,7 +1629,7 @@ func doRequest(t *testing.T, router http.Handler, method, path, body string, hea
 	respBody, err := io.ReadAll(w.Result().Body)
 	require.NoError(t, err)
 
-	return w.Result().StatusCode, string(respBody)
+	return w.Result().StatusCode, string(respBody), w.Result().Header
 }
 
 func ptr[T any](v T) *T { return &v }
