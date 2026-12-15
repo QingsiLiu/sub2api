@@ -61,7 +61,14 @@ watch(
 // Watch for authentication state and manage subscription data + announcements
 function onVisibilityChange() {
   if (document.visibilityState === 'visible' && authStore.isAuthenticated) {
+    authStore.resumeSession()
     announcementStore.fetchAnnouncements()
+  }
+}
+
+function onSessionStorage(event: StorageEvent) {
+  if (event.key === 'refresh_token' || event.key === 'auth_login_generation' || event.key === 'auth_token' || event.key === null) {
+    authStore.resumeSession()
   }
 }
 
@@ -135,11 +142,17 @@ router.afterEach(() => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('online', authStore.resumeSession)
+  window.removeEventListener('pageshow', authStore.resumeSession)
+  window.removeEventListener('storage', onSessionStorage)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   window.removeEventListener('admin-compliance-required', onAdminComplianceRequired)
 })
 
 onMounted(async () => {
+  window.addEventListener('online', authStore.resumeSession)
+  window.addEventListener('pageshow', authStore.resumeSession)
+  window.addEventListener('storage', onSessionStorage)
   window.addEventListener('admin-compliance-required', onAdminComplianceRequired)
 
   // Check if setup is needed

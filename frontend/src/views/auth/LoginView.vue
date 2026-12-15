@@ -375,7 +375,7 @@ onMounted(async () => {
   const expiredFlag = sessionStorage.getItem('auth_expired')
   if (expiredFlag) {
     sessionStorage.removeItem('auth_expired')
-    const message = t('auth.reloginRequired')
+    const message = t(expiredFlag === 'network' ? 'auth.browserVerificationRequired' : 'auth.reloginRequired')
     errorMessage.value = message
     appStore.showWarning(message)
   }

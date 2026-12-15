@@ -5,6 +5,7 @@
 
 import { defineStore } from 'pinia'
 import { ref, computed, readonly } from 'vue'
+import { changedLoginGeili, loginIdentityGeili, markLoginGeili, temporaryRefreshStatusGeili } from '@/api/sessionStateGeili'
 import { authAPI, isTotp2FARequired, passkeyAPI, type LoginResponse } from '@/api'
 import type {
   User,
@@ -86,6 +87,9 @@ export const useAuthStore = defineStore('auth', () => {
   let refreshIntervalId: ReturnType<typeof setInterval> | null = null
   let tokenRefreshTimeoutId: ReturnType<typeof setTimeout> | null = null
 
+  let currentLogin = ''
+  let retryDelay = 5000
+
   // ==================== Computed ====================
 
   const isAuthenticated = computed(() => {
@@ -151,8 +155,10 @@ export const useAuthStore = defineStore('auth', () => {
     // Clear existing interval if any
     stopAutoRefresh()
 
+    currentLogin = loginIdentityGeili()
+    retryDelay = 5000
     refreshIntervalId = setInterval(() => {
-      if (token.value) {
+      if (token.value && currentLogin === loginIdentityGeili() && navigator.onLine !== false && !document.hidden) {
         refreshUser().catch((error) => {
           console.error('Auto-refresh user failed:', error)
         })
@@ -174,7 +180,7 @@ export const useAuthStore = defineStore('auth', () => {
    * Schedule proactive token refresh before expiry (based on expiry timestamp)
    * @param expiresAtMs - Token expiry timestamp in milliseconds
    */
-  function scheduleTokenRefreshAt(expiresAtMs: number): void {
+  function scheduleTokenRefreshAt(expiresAtMs: number, buffer = TOKEN_REFRESH_BUFFER): void {
     // Clear any existing timeout
     if (tokenRefreshTimeoutId) {
       clearTimeout(tokenRefreshTimeoutId)
@@ -183,7 +189,7 @@ export const useAuthStore = defineStore('auth', () => {
 
     // Calculate remaining time until refresh (buffer time before expiry)
     const now = Date.now()
-    const refreshInMs = Math.max(0, expiresAtMs - now - TOKEN_REFRESH_BUFFER)
+    const refreshInMs = Math.max(0, expiresAtMs - now - buffer)
 
     if (refreshInMs <= 0) {
       // Token is about to expire or already expired, refresh immediately
@@ -192,7 +198,8 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     tokenRefreshTimeoutId = setTimeout(() => {
-      performTokenRefresh()
+      tokenRefreshTimeoutId = null
+      void performTokenRefresh()
     }, refreshInMs)
   }
 
@@ -204,29 +211,67 @@ export const useAuthStore = defineStore('auth', () => {
     const expiresAtMs = Date.now() + expiresInSeconds * 1000
     tokenExpiresAt.value = expiresAtMs
     localStorage.setItem(TOKEN_EXPIRES_AT_KEY, String(expiresAtMs))
-    scheduleTokenRefreshAt(expiresAtMs)
+    scheduleTokenRefreshAt(expiresAtMs, Math.min(TOKEN_REFRESH_BUFFER, expiresInSeconds * 200))
   }
 
-  /**
-   * Perform the actual token refresh
-   */
-  async function performTokenRefresh(): Promise<void> {
-    if (!refreshTokenValue.value) {
+  // geili hook: a tab that slept through another tab's rotation adopts its
+  // committed pair. Never overwrite a different login with a stale timer.
+  function resumeSession(): void {
+    if (!token.value || !currentLogin) return
+    if (currentLogin !== loginIdentityGeili() || !localStorage.getItem(AUTH_TOKEN_KEY)) {
+      stopAutoRefresh()
+      stopTokenRefresh()
+      window.location.reload()
       return
     }
+    if (document.hidden || navigator.onLine === false) return
+    const storedRefresh = localStorage.getItem(REFRESH_TOKEN_KEY)
+    const deadline = Number(localStorage.getItem(TOKEN_EXPIRES_AT_KEY))
+    if (!storedRefresh || !Number.isFinite(deadline) || deadline <= 0) return
+    const changed = storedRefresh !== refreshTokenValue.value
+    if (changed) {
+      token.value = localStorage.getItem(AUTH_TOKEN_KEY)
+      refreshTokenValue.value = storedRefresh
+      tokenExpiresAt.value = deadline
+      retryDelay = 5000
+    }
+    // Do not bounce a newly issued short-lived pair between tabs. A second
+    // storage event for the same rotation must also preserve the active timer.
+    const remaining = deadline - Date.now()
+    if (changed) {
+      scheduleTokenRefreshAt(deadline, Math.min(TOKEN_REFRESH_BUFFER, Math.max(0, remaining / 5)))
+    } else if (remaining <= 0 || !tokenRefreshTimeoutId) {
+      scheduleTokenRefreshAt(deadline)
+    }
+  }
 
+  async function performTokenRefresh(): Promise<void> {
+    if (!refreshTokenValue.value || currentLogin !== loginIdentityGeili() || navigator.onLine === false || document.hidden) return
+    const owner = currentLogin
+    if (refreshTokenValue.value !== localStorage.getItem(REFRESH_TOKEN_KEY)) {
+      resumeSession()
+      return
+    }
     try {
       const response = await authAPI.refreshToken()
-
-      // Update state
+      if (owner !== loginIdentityGeili() || response.refresh_token !== localStorage.getItem(REFRESH_TOKEN_KEY)) return
       token.value = response.access_token
       refreshTokenValue.value = response.refresh_token
-
-      // Schedule next refresh (this also updates tokenExpiresAt and localStorage)
+      retryDelay = 5000
       scheduleTokenRefresh(response.expires_in)
     } catch (error) {
-      console.error('Token refresh failed:', error)
-      // Don't clear auth here - the interceptor will handle 401 errors
+      // Only retry the renewal itself. Never replay writes on a network failure.
+      if (loginIdentityGeili() !== owner || !token.value) return
+      const http = error as { response?: { status?: number }; isAxiosError?: boolean }
+      const status = http?.response?.status ?? (http?.isAxiosError ? 0 : undefined)
+      if (status !== undefined && temporaryRefreshStatusGeili(status)) {
+        stopTokenRefresh()
+        tokenRefreshTimeoutId = setTimeout(() => {
+          tokenRefreshTimeoutId = null
+          void performTokenRefresh()
+        }, retryDelay)
+        retryDelay = Math.min(retryDelay * 2, 60000)
+      }
     }
   }
 
@@ -300,7 +345,12 @@ export const useAuthStore = defineStore('auth', () => {
    * Internal helper function
    */
   function setAuthFromResponse(response: AuthResponse): void {
-    // Store token and user
+    stopTokenRefresh()
+    markLoginGeili()
+    refreshTokenValue.value = null
+    tokenExpiresAt.value = null
+    localStorage.removeItem(TOKEN_EXPIRES_AT_KEY)
+    if (!response.refresh_token) localStorage.removeItem(REFRESH_TOKEN_KEY)
     token.value = response.access_token
 
     // Store refresh token if present
@@ -365,6 +415,9 @@ export const useAuthStore = defineStore('auth', () => {
     token.value = null
     user.value = null
 
+    markLoginGeili()
+    refreshTokenValue.value = null
+    tokenExpiresAt.value = null
     token.value = newToken
     localStorage.setItem(AUTH_TOKEN_KEY, newToken)
 
@@ -379,6 +432,7 @@ export const useAuthStore = defineStore('auth', () => {
       tokenExpiresAt.value = parseInt(savedExpiresAt, 10)
     }
 
+    const owner = loginIdentityGeili()
     try {
       const userData = await refreshUser()
       startAutoRefresh()
@@ -392,6 +446,7 @@ export const useAuthStore = defineStore('auth', () => {
       clearPendingAuthSession()
       return userData
     } catch (error) {
+      if (owner !== loginIdentityGeili()) throw error
       clearAuth({ preservePendingAuthSession: pendingAuthSession.value !== null })
       throw error
     }
@@ -417,6 +472,9 @@ export const useAuthStore = defineStore('auth', () => {
    * Clears all authentication state and persisted data
    */
   async function logout(): Promise<void> {
+    const owner = loginIdentityGeili()
+    stopAutoRefresh()
+    stopTokenRefresh()
     try {
       // Call API logout (revokes refresh token on server)
       await authAPI.logout()
@@ -424,8 +482,7 @@ export const useAuthStore = defineStore('auth', () => {
       // 服务端吊销失败（网络/5xx/超时）不应阻止本地登出，否则用户点了退出仍处于登录态。
       console.warn('Logout API call failed, clearing local session anyway', err)
     } finally {
-      // Always clear local state (tokens, user data, refresh timers)
-      clearAuth()
+      if (!localStorage.getItem(AUTH_TOKEN_KEY) || loginIdentityGeili() === owner) clearAuth()
     }
   }
 
@@ -440,8 +497,13 @@ export const useAuthStore = defineStore('auth', () => {
       throw new Error('Not authenticated')
     }
 
+    const owner = loginIdentityGeili()
+    const startedWith = localStorage.getItem(AUTH_TOKEN_KEY)
     try {
       const response = await authAPI.getCurrentUser()
+      if (!token.value || owner !== loginIdentityGeili() || !localStorage.getItem(AUTH_TOKEN_KEY)) {
+        throw changedLoginGeili()
+      }
       if (response.data.run_mode) {
         runMode.value = response.data.run_mode
       }
@@ -453,8 +515,10 @@ export const useAuthStore = defineStore('auth', () => {
 
       return userData
     } catch (error) {
-      // If refresh fails with 401, clear auth state
-      if ((error as { status?: number }).status === 401) {
+      const failure = error as { status?: number; code?: string }
+      const active = localStorage.getItem(AUTH_TOKEN_KEY)
+      if (failure.status === 401 && failure.code !== 'AUTH_SESSION_CHANGED' &&
+          (!active || (owner === loginIdentityGeili() && active === startedWith))) {
         clearAuth({ preservePendingAuthSession: pendingAuthSession.value !== null })
       }
       throw error
@@ -466,6 +530,7 @@ export const useAuthStore = defineStore('auth', () => {
    * Internal helper function
    */
   function clearAuth(options?: { preservePendingAuthSession?: boolean }): void {
+    currentLogin = ''
     // Stop auto-refresh
     stopAutoRefresh()
     // Stop token refresh
@@ -514,6 +579,7 @@ export const useAuthStore = defineStore('auth', () => {
     logout,
     checkAuth,
     refreshUser,
+    resumeSession,
     setPendingAuthSession,
     clearPendingAuthSession
   }

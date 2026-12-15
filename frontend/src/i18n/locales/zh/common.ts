@@ -258,6 +258,7 @@ export default {
     emailSuffixAllowedMore: '等 {count} 项',
     loginSuccess: '登录成功！欢迎回来。',
     accountCreatedSuccess: '账户创建成功！欢迎使用 {siteName}。',
+    browserVerificationRequired: '登录环境发生变化，无法确认是原来的浏览器。请重新登录以保护账号。',
     reloginRequired: '会话已过期，请重新登录。',
     turnstileExpired: '验证已过期，请重试',
     turnstileFailed: '验证失败，请重试',

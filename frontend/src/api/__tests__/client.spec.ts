@@ -412,7 +412,7 @@ describe('API Client', () => {
       expect(adapter.mock.calls[1][0].headers.get('Authorization')).toBe('Bearer new-token')
     })
 
-    it.each([429, 500, 503, 0])('刷新暂时失败（%s）时保留会话并返回实际状态', async (status) => {
+    it.each([408, 425, 429, 500, 503, 0])('刷新暂时失败（%s）时保留会话并返回实际状态', async (status) => {
       localStorage.setItem('auth_token', 'expired-token')
       localStorage.setItem('refresh_token', 'refresh-token')
       localStorage.setItem('auth_user', JSON.stringify({ id: 7 }))
@@ -466,6 +466,37 @@ describe('API Client', () => {
         expect(localStorage.getItem(key)).toBeNull()
       }
       expect(sessionStorage.getItem('auth_expired')).toBe('1')
+    })
+
+    it('explains verification failure without rotating a revoked login', async () => {
+      window.history.replaceState({}, '', '/login')
+      localStorage.setItem('auth_token', 'active')
+      localStorage.setItem('refresh_token', 'refresh')
+      const refresh = await import('@/api/tokenRefresh')
+      const renew = vi.spyOn(refresh, 'refreshAuthTokens')
+      apiClient.defaults.adapter = vi.fn().mockRejectedValueOnce({
+        config: { url: '/auth/me', headers: { Authorization: 'Bearer active' } },
+        response: { status: 401, data: { code: 'SESSION_BINDING_MISMATCH' } },
+      })
+      await expect(apiClient.get('/auth/me')).rejects.toMatchObject({ code: 'SESSION_BINDING_MISMATCH' })
+      expect(renew).not.toHaveBeenCalled()
+      expect(sessionStorage.getItem('auth_expired')).toBe('network')
+      expect(localStorage.getItem('auth_token')).toBeNull()
+    })
+
+    it('never retries the previous account’s request after a login change', async () => {
+      localStorage.setItem('auth_token', 'original')
+      localStorage.setItem('auth_user', JSON.stringify({ id: 7 }))
+      const adapter = vi.fn().mockImplementationOnce(async config => {
+        localStorage.setItem('auth_token', 'replacement')
+        localStorage.setItem('auth_user', JSON.stringify({ id: 8 }))
+        localStorage.setItem('refresh_token', 'new-login')
+        throw { config, response: { status: 401, data: { code: 'TOKEN_EXPIRED' } } }
+      })
+      apiClient.defaults.adapter = adapter
+      await expect(apiClient.post('/test', {})).rejects.toMatchObject({ code: 'AUTH_SESSION_CHANGED' })
+      expect(adapter).toHaveBeenCalledTimes(1)
+      expect(localStorage.getItem('auth_token')).toBe('replacement')
     })
 
     it('刷新期间换号时旧请求不会清除新会话', async () => {

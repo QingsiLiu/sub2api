@@ -342,6 +342,97 @@ describe('useAuthStore', () => {
     })
   })
 
+  describe('browser login continuity', () => {
+    beforeEach(() => {
+      mockLogin.mockResolvedValue(fakeAuthResponse)
+      mockGetCurrentUser.mockResolvedValue({ data: fakeUser })
+    })
+
+    it('ignores an old profile failure after signing in again', async () => {
+      const store = useAuthStore()
+      await store.login({ email: fakeUser.email, password: 'example' })
+      let fail!: (reason: unknown) => void
+      mockGetCurrentUser.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject }))
+      const old = store.refreshUser()
+      mockLogin.mockResolvedValueOnce({ ...fakeAuthResponse, access_token: 'replacement' })
+      await store.login({ email: fakeUser.email, password: 'example' })
+      fail({ status: 401 })
+      await expect(old).rejects.toMatchObject({ status: 401 })
+      expect(store.token).toBe('replacement')
+      expect(localStorage.getItem('auth_token')).toBe('replacement')
+    })
+
+    it('does not restore profile data after logout', async () => {
+      const store = useAuthStore()
+      await store.login({ email: fakeUser.email, password: 'example' })
+      let finish!: (profile: unknown) => void
+      mockGetCurrentUser.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      const old = store.refreshUser()
+      await store.logout()
+      finish({ data: fakeUser })
+      await expect(old).rejects.toMatchObject({ code: 'AUTH_SESSION_CHANGED' })
+      expect(store.user).toBeNull()
+      expect(localStorage.getItem('auth_user')).toBeNull()
+    })
+
+    it('adopts another tab’s renewal on wake without sending another refresh', async () => {
+      const store = useAuthStore()
+      await store.login({ email: fakeUser.email, password: 'example' })
+      localStorage.setItem('auth_token', 'peer-access')
+      localStorage.setItem('token_expires_at', String(Date.now() + 7200000))
+      localStorage.setItem('refresh_token', 'peer-refresh')
+      store.resumeSession()
+      expect(store.token).toBe('peer-access')
+      await vi.advanceTimersByTimeAsync(3480001)
+      expect(mockRefreshToken).not.toHaveBeenCalled()
+      await store.logout()
+    })
+
+    it('does not immediately rotate a short-lived pair issued by another tab', async () => {
+      const store = useAuthStore()
+      await store.login({ email: fakeUser.email, password: 'example' })
+      localStorage.setItem('auth_token', 'short-lived')
+      localStorage.setItem('token_expires_at', String(Date.now() + 60000))
+      localStorage.setItem('refresh_token', 'short-refresh')
+      store.resumeSession()
+      store.resumeSession()
+      await vi.advanceTimersByTimeAsync(47999)
+      expect(store.token).toBe('short-lived')
+      expect(mockRefreshToken).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(2)
+      expect(mockRefreshToken).toHaveBeenCalledTimes(1)
+      await store.logout()
+    })
+
+    it('retries transient failures after reconnecting and cancels timers on logout', async () => {
+      const store = useAuthStore()
+      const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+      try {
+        await store.login({ email: fakeUser.email, password: 'example' })
+        await vi.advanceTimersByTimeAsync(3480000)
+        expect(mockRefreshToken).not.toHaveBeenCalled()
+        online.mockReturnValue(true)
+        mockRefreshToken.mockRejectedValueOnce({ response: { status: 503 } })
+        mockRefreshToken.mockImplementationOnce(async () => {
+          localStorage.setItem('auth_token', 'recovered')
+          localStorage.setItem('refresh_token', 'recovered-refresh')
+          return { access_token: 'recovered', refresh_token: 'recovered-refresh', expires_in: 3600 }
+        })
+        store.resumeSession()
+        await vi.advanceTimersByTimeAsync(4999)
+        expect(mockRefreshToken).toHaveBeenCalledTimes(1)
+        expect(store.isAuthenticated).toBe(true)
+        await vi.advanceTimersByTimeAsync(2)
+        expect(store.token).toBe('recovered')
+        await store.logout()
+        await vi.advanceTimersByTimeAsync(3600000)
+        expect(mockRefreshToken).toHaveBeenCalledTimes(2)
+      } finally {
+        online.mockRestore()
+      }
+    })
+  })
+
   // --- refreshUser ---
 
   describe('refreshUser', () => {

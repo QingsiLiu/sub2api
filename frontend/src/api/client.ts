@@ -13,8 +13,12 @@ import {
   shouldMarkUserUIRequest,
 } from './adminUIRequest'
 import { refreshAuthTokens } from './tokenRefresh'
+import { changedLoginGeili, expireLoginGeili, loginIdentityGeili, temporaryRefreshStatusGeili } from './sessionStateGeili'
+
 import { getAPIBaseURL } from './url'
 export { buildApiUrl, buildGatewayUrl } from './url'
+
+type SessionRequest = InternalAxiosRequestConfig & { _retry?: boolean; _loginIdentity?: string }
 
 // ==================== Axios Instance Configuration ====================
 
@@ -39,7 +43,11 @@ const getUserTimezone = (): string => {
 }
 
 apiClient.interceptors.request.use(
-  (config: InternalAxiosRequestConfig) => {
+  (config: SessionRequest) => {
+    // geili hook: a delayed retry must stay attached to the initiating login.
+    const identity = loginIdentityGeili()
+    if (config._retry && config._loginIdentity !== identity) throw changedLoginGeili()
+    config._loginIdentity = identity
     // Attach token from localStorage
     const token = localStorage.getItem('auth_token')
     if (token && config.headers) {
@@ -114,7 +122,7 @@ apiClient.interceptors.response.use(
       return Promise.reject(error)
     }
 
-    const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean }
+    const originalRequest = error.config as SessionRequest
 
     // Handle common errors
     if (error.response) {
@@ -169,14 +177,28 @@ apiClient.interceptors.response.use(
 
       // 401: Try to refresh the token if we have a refresh token
       // This handles TOKEN_EXPIRED, INVALID_TOKEN, TOKEN_REVOKED, etc.
-      if (status === 401 && !originalRequest._retry) {
+      if (status === 401 && originalRequest && !originalRequest._retry) {
+        const identity = loginIdentityGeili()
+        if (originalRequest._loginIdentity !== undefined && originalRequest._loginIdentity !== identity) {
+          return Promise.reject(changedLoginGeili())
+        }
+        originalRequest._loginIdentity = identity
         const refreshToken = localStorage.getItem('refresh_token')
         const isAuthEndpoint =
-          url.includes('/auth/login') || url.includes('/auth/register') || url.includes('/auth/refresh')
+          url.includes('/auth/login') || url.includes('/auth/register') || url.includes('/auth/refresh') || url.includes('/auth/logout')
+
+        // Terminal authentication decisions cannot be fixed by rotating a revoked session.
+        const reason = apiData.reason || apiData.code
+        if (!isAuthEndpoint && ['SESSION_BINDING_MISMATCH', 'TOKEN_REVOKED', 'USER_INACTIVE'].includes(reason)) {
+          const sent = originalRequest.headers?.Authorization ?? originalRequest.headers?.authorization
+          const active = localStorage.getItem('auth_token')
+          if (!active || (sent && sent !== 'Bearer ' + active)) return Promise.reject(changedLoginGeili())
+          expireLoginGeili(reason === 'SESSION_BINDING_MISMATCH')
+          return Promise.reject({ status, code: reason, message: apiData.message })
+        }
 
         // If we have a refresh token and this is not an auth endpoint, try to refresh
         if (refreshToken && !isAuthEndpoint) {
-          const refreshSessionUser = localStorage.getItem('auth_user')
           originalRequest._retry = true
 
           try {
@@ -188,6 +210,9 @@ apiClient.interceptors.response.use(
                 : null
             const tokens = await refreshAuthTokens({ failedAccessToken })
 
+            if (loginIdentityGeili() !== identity || localStorage.getItem('auth_token') !== tokens.access_token) {
+              return Promise.reject(changedLoginGeili())
+            }
             // Retry the original request with the refreshed token
             if (originalRequest.headers) {
               originalRequest.headers.Authorization = `Bearer ${tokens.access_token}`
@@ -198,7 +223,7 @@ apiClient.interceptors.response.use(
             // its refresh was in flight (for example, when another tab signs in as another user).
             const sessionChanged =
               localStorage.getItem('refresh_token') !== refreshToken ||
-              localStorage.getItem('auth_user') !== refreshSessionUser
+              loginIdentityGeili() !== identity
             if (sessionChanged) {
               return Promise.reject({
                 status: 401,
@@ -209,7 +234,7 @@ apiClient.interceptors.response.use(
 
             if (axios.isAxiosError(refreshError)) {
               const refreshStatus = refreshError.response?.status ?? 0
-              if (refreshStatus === 0 || refreshStatus === 429 || refreshStatus >= 500) {
+              if (temporaryRefreshStatusGeili(refreshStatus)) {
                 return Promise.reject({
                   status: refreshStatus,
                   code: 'TOKEN_REFRESH_UNAVAILABLE',
@@ -218,16 +243,8 @@ apiClient.interceptors.response.use(
               }
             }
 
-            // Clear tokens and redirect to login
-            localStorage.removeItem('auth_token')
-            localStorage.removeItem('refresh_token')
-            localStorage.removeItem('auth_user')
-            localStorage.removeItem('token_expires_at')
-            sessionStorage.setItem('auth_expired', '1')
-
-            if (!window.location.pathname.includes('/login')) {
-              window.location.href = '/login'
-            }
+            const detail = axios.isAxiosError(refreshError) ? refreshError.response?.data : null
+            expireLoginGeili((detail?.reason || detail?.code) === 'SESSION_BINDING_MISMATCH')
 
             return Promise.reject({
               status: 401,
@@ -237,7 +254,7 @@ apiClient.interceptors.response.use(
           }
         }
 
-        // No refresh token or is auth endpoint - clear auth and redirect
+        // Only expire the current login on requests that required it.
         const hasToken = !!localStorage.getItem('auth_token')
         const headers = error.config?.headers as Record<string, unknown> | undefined
         const authHeader = headers?.Authorization ?? headers?.authorization
@@ -248,16 +265,8 @@ apiClient.interceptors.response.use(
               ? authHeader.length > 0
               : !!authHeader
 
-        localStorage.removeItem('auth_token')
-        localStorage.removeItem('refresh_token')
-        localStorage.removeItem('auth_user')
-        localStorage.removeItem('token_expires_at')
         if ((hasToken || sentAuth) && !isAuthEndpoint) {
-          sessionStorage.setItem('auth_expired', '1')
-        }
-        // Only redirect if not already on login page
-        if (!window.location.pathname.includes('/login')) {
-          window.location.href = '/login'
+          expireLoginGeili()
         }
       }
 

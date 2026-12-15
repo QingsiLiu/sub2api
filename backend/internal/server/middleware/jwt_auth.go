@@ -92,8 +92,8 @@ func jwtAuth(
 			return
 		}
 
-		// 会话绑定校验：IP/UA 任一变化即撤销会话（功能可在系统设置中关闭）
-		if !enforceSessionBinding(c, authService, settingService, auditService, claims) {
+		// 会话绑定校验：普通账号可凭同一浏览器证明换网，其他账号保持严格绑定（功能可在系统设置中关闭）
+		if !enforceSessionBinding(c, authService, settingService, auditService, claims, user.Role) {
 			return
 		}
 

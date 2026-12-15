@@ -240,7 +240,7 @@ func (s *SettingService) IsTotpEncryptionKeyConfigured() bool {
 }
 
 // IsSessionBindingEnabled 检查会话 IP/UA 绑定是否启用（默认关闭）。
-// 开启时会话与登录时的 IP/User-Agent 绑定，任一变化立即失效并撤销该会话。
+// 开启时校验 IP/User-Agent。普通账号凭同一浏览器证明可在换网后继续使用。
 // 默认关闭：移动网络/多出口 IP 场景下 IP 频繁变化会导致登录后立即掉线。
 func (s *SettingService) IsSessionBindingEnabled(ctx context.Context) bool {
 	value, err := s.settingRepo.GetValue(ctx, SettingKeySessionBindingEnabled)

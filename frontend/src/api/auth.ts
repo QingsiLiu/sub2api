@@ -4,6 +4,7 @@
  */
 
 import { apiClient } from './client'
+import { loginIdentityGeili } from './sessionStateGeili'
 import { refreshAuthTokens, type RefreshTokenResponse } from './tokenRefresh'
 export type { RefreshTokenResponse } from './tokenRefresh'
 import type {
@@ -202,18 +203,18 @@ export async function getCurrentUser() {
  * Optionally revokes the refresh token on the server
  */
 export async function logout(): Promise<void> {
+  const owner = loginIdentityGeili()
   const refreshToken = getRefreshToken()
 
-  // Try to revoke the refresh token on the server
-  if (refreshToken) {
-    try {
-      await apiClient.post('/auth/logout', { refresh_token: refreshToken })
-    } catch {
-      // Ignore errors - we still want to clear local state
-    }
+  // The server also expires HttpOnly cookies for sessions without a refresh
+  // token. A slow connection must not block local sign-out for the full API timeout.
+  try {
+    await apiClient.post('/auth/logout', refreshToken ? { refresh_token: refreshToken } : {}, { timeout: 5000 })
+  } catch {
+    // Still clear local state if the server cannot be reached.
   }
 
-  clearAuthToken()
+  if (loginIdentityGeili() === owner) clearAuthToken()
 }
 
 /**

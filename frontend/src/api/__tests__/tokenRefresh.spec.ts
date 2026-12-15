@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import axios from 'axios'
 
-vi.mock('axios', () => ({
+vi.mock('axios', async (importOriginal) => ({
   default: {
+    AxiosError: (await importOriginal<typeof import('axios')>()).AxiosError,
     post: vi.fn()
   }
 }))
@@ -125,6 +126,33 @@ describe('refreshAuthTokens', () => {
       access_token: 'peer-access',
       refresh_token: 'peer-refresh'
     })
+  })
+
+  it('treats an HTML response from an intermediate network as temporary', async () => {
+    vi.useFakeTimers()
+    seedSession()
+    mockedPost.mockResolvedValueOnce({ data: '<html>Network unavailable</html>' })
+    const { refreshAuthTokens } = await import('@/api/tokenRefresh')
+    const rejected = expect(refreshAuthTokens()).rejects.toMatchObject({ isAxiosError: true })
+    await vi.advanceTimersByTimeAsync(1_100)
+    await rejected
+    expect(localStorage.getItem('refresh_token')).toBe('old-refresh')
+  })
+
+  it.each([
+    [429, 'TOO_MANY_REQUESTS'],
+    [408, 'REQUEST_TIMEOUT'],
+    [401, 'SESSION_BINDING_MISMATCH'],
+    [401, 'TOKEN_REVOKED']
+  ])('does not wait for a slow peer on %s %s', async (status, reason) => {
+    vi.useFakeTimers()
+    seedSession()
+    const error = { response: { status, data: { reason } } }
+    mockedPost.mockRejectedValueOnce(error)
+    const { refreshAuthTokens } = await import('@/api/tokenRefresh')
+    const rejected = expect(refreshAuthTokens()).rejects.toBe(error)
+    await vi.advanceTimersByTimeAsync(1_100)
+    await rejected
   })
 
   it('waits for a slow peer after losing a refresh-token race without Web Locks', async () => {

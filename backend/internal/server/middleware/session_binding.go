@@ -25,7 +25,12 @@ func SessionBindingContext(cfg *config.Config) gin.HandlerFunc {
 			IP:        ip.GetSecurityClientIP(c, forwardedIPSettings.TrustForwardedIP),
 			UserAgent: userAgent,
 		}
-		c.Request = c.Request.WithContext(service.WithSessionBinding(c.Request.Context(), binding))
+		ctx := service.WithSessionBinding(c.Request.Context(), binding)
+		// geili hook: keep API key ACLs and audit addresses independent from browser continuity.
+		if cfg != nil && strings.HasPrefix(c.Request.URL.Path, "/api/v1/") {
+			ctx = service.WithBrowserSessionGeili(ctx, browserSessionGeili(c, cfg.JWT.RefreshTokenExpireDays))
+		}
+		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 	}
 }
@@ -64,6 +69,7 @@ func enforceSessionBinding(
 	settingService *service.SettingService,
 	auditService *service.AuditLogService,
 	claims *service.JWTClaims,
+	currentRole string,
 ) bool {
 	if settingService == nil || !settingService.IsSessionBindingEnabled(c.Request.Context()) {
 		return true
@@ -77,6 +83,10 @@ func enforceSessionBinding(
 		return true
 	}
 
+	if claims.Role == currentRole && service.MatchesBrowserGeili(c.Request.Context(), currentRole, claims.SessionID, claims.BrowserHash) {
+		recordBrowserMoveGeili(c, auditService, claims, binding)
+		return true
+	}
 	if authService != nil {
 		_ = authService.RevokeSessionFamily(c.Request.Context(), claims.SessionID)
 	}

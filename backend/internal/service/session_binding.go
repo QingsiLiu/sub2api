@@ -13,7 +13,7 @@ import (
 var ErrSessionBindingMismatch = infraerrors.Unauthorized("SESSION_BINDING_MISMATCH", "session network fingerprint changed, please login again")
 
 // SessionBinding 会话指纹：登录时的客户端 IP 与 User-Agent。
-// 会话绑定开启时，两者任一变化即导致会话失效（防止凭证被盗后异地重放）。
+// 普通用户浏览器可用独立凭据确认换网，旧会话及特权账号保留原有校验。
 type SessionBinding struct {
 	IP        string
 	UserAgent string
