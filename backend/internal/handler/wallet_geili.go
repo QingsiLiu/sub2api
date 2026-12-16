@@ -37,6 +37,48 @@ func WalletEnabledGeili() bool {
 	return len(os.Getenv("GEILI_MIGRATION_SECRET")) >= 32 && walletOrigin("GEILI_NEW_ORIGIN") != "" && walletOrigin("GEILI_OLD_ORIGIN") != "" && walletOrigin("GEILI_OLD_ORIGIN") != walletOrigin("GEILI_NEW_ORIGIN")
 }
 
+// LoadWalletGeili reads a private server-side file from the persistent mount.
+// The file is outside the public web root. Absence keeps local env support.
+func LoadWalletGeili() error {
+	const path = "/app/data/.geili-wallet.env"
+	fi, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0077 != 0 || fi.Size() > 2048 {
+		return errors.New("invalid wallet config permissions")
+	}
+	b, err := os.ReadFile(path)
+	var cfg struct{ Old, New, Secret string }
+	if err != nil || json.Unmarshal(b, &cfg) != nil || len(cfg.Secret) != 64 {
+		return errors.New("invalid wallet config")
+	}
+	for k, v := range map[string]string{"GEILI_OLD_ORIGIN": cfg.Old, "GEILI_NEW_ORIGIN": cfg.New, "GEILI_MIGRATION_SECRET": cfg.Secret} {
+		if err = os.Setenv(k, v); err != nil {
+			return err
+		}
+	}
+	if !WalletEnabledGeili() {
+		return errors.New("invalid wallet configuration")
+	}
+	return nil
+}
+
+// Bind even a rejection to this exact request. A proxy response must never
+// be interpreted as evidence that a remote debit was declined.
+func walletReply(c *gin.Context, status int, data service.WalletResult) {
+	b, err := json.Marshal(data)
+	if err != nil {
+		c.Status(503)
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(os.Getenv("GEILI_MIGRATION_SECRET")))
+	mac.Write([]byte("geili-reply-v1:" + c.GetHeader("X-Geili-Signature") + ":" + strconv.Itoa(status) + ":"))
+	mac.Write(b)
+	c.Header("X-Geili-Reply", hex.EncodeToString(mac.Sum(nil)))
+	c.Data(status, "application/json", b)
+}
+
 // WalletPeerGeili accepts signed, short-lived requests only from New API.
 // Do not expose a bearer API key or user credentials to either browser.
 func (h *AuthHandler) WalletPeerGeili(c *gin.Context) {
@@ -62,6 +104,9 @@ func (h *AuthHandler) WalletPeerGeili(c *gin.Context) {
 		return
 	}
 	switch cmd.Action {
+	case "ping":
+		walletReply(c, 200, service.WalletResult{})
+		return
 	case "open", "exchange", "reserve", "commit", "release":
 	default:
 		c.AbortWithStatus(400)
@@ -69,7 +114,7 @@ func (h *AuthHandler) WalletPeerGeili(c *gin.Context) {
 	}
 	data, err := h.userService.WalletHandoff(c.Request.Context(), cmd)
 	if errors.Is(err, service.ErrWalletConflict) {
-		c.Status(409)
+		walletReply(c, 409, service.WalletResult{})
 		return
 	}
 	if err != nil {
@@ -79,7 +124,7 @@ func (h *AuthHandler) WalletPeerGeili(c *gin.Context) {
 	if cmd.Action != "exchange" {
 		data = service.WalletResult{}
 	}
-	c.JSON(200, data)
+	walletReply(c, 200, data)
 }
 
 func (h *AuthHandler) WalletConsentGeili(c *gin.Context) {
