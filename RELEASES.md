@@ -1,3 +1,14 @@
+## 0.2.29-geili.3（余额迁移至 geiliapi.com，已上生产）
+
+继承生产 `0.2.29-geili.1` 固定 revision `932ed082c5e633225ec22614c31c7ed874b5d8b7`（及全部 Geili 二开、管理密钥纵深安全防线与官方 `v0.2.29`），包含两笔提交（`699913057`、`8ee904694`）：
+
+- **给力旧站登录确认余额迁移流程**：新增 `/geili-transfer` 登录确认页与 HMAC 双向签名对端接口（目标新站 `https://geiliapi.com`），支持一次性幂等全额转出余额并自动停用原站启用中 API Key，新增迁移 `289_wallet_handoff_geili.sql`。
+- **兼容既有密钥摘要与迁移回执核验**：新增 `288_api_key_verifier_geili.sql` 兼容 Stage 既有密钥摘要结构并核验对端回执，保留全部 361 份既有生产迁移逐字节一致（共 363 份），线上保持原签发与兼容逻辑，不批量转换或撤销历史密钥。
+
+固定 revision `8ee9046944c734ec9b2a79fe75df65106f61c7e9`，镜像 `ghcr.io/qingsiliu/sub2api@sha256:5c5c0d06e74d368d0b928af63d40ad071ad283edff1cfd234c96cdb6c48563cf`（`geili/main` 已合入 `df5b36ff7`，文档提交不替换生产固定镜像）。候选 CI 首轮全部 9 项任务和 13 道门禁通过；同镜像 Stage 40 项安全加固实测、15 项 `v0.2.29` 新特性端到端实测、余额迁移合成演练（`12.375` → `6187500` quota）、13 组 1,237 项功能、蓝绿 40 项（长 SSE 1,860.917 秒、重叠 80k +2.170 ms／0.990517）、身份与截断 14 项、计费 60 项、旧版交接 41 项、用量 32 项、Go 4 GiB 11 项、双实例限额 9 项、进程故障 8 项，以及直接 Chat（−35.386 ms／1.020700）、默认转发（+6.344 ms／0.993355）与同镜像 80k A/A 校准复测（−3.642 ms／1.001226，首轮失败原样保留）全部达标、无性能例外。[候选 CI](https://github.com/QingsiLiu/sub2api/actions/runs/49812696951)
+
+2026-12-17 01:18:57 AWST（UTC `2026-12-16T17:18:57Z`），固定镜像经 canonical 平滑切入生产蓝色 13103，旧 `.29.1` 于 01:28:59 自然退出 0、无 OOM。连续健康 3,401 次全 200；公网 17 项（含公网管理口 `x-api-key` 拦截 403）、保全 11 项、双端线上签名 `ping` 验活通过，新版后台独占、重启 0、Go 4 GiB，363 份生产迁移与会话绑定/R2 备份/异步生图存储一致。预检备份 `/srv/projects/geili-sub2api/.bluegreen/preflight-20261216T165917Z-8ee90469`，发布备份 `/srv/projects/geili-sub2api/.bluegreen/20261216T171851Z-8ee90469`。[运维报告](https://github.com/QingsiLiu/geili-sub2api/tree/main/docs/reports/wallet-v0229-release-20261216)
+
 ## 0.2.29-geili.2（登录连续性与用户 API 密钥保护，Stage 重叠性能未通过）
 
 2026-12-15，候选 `cea038d0c47ede614ed36911400626fdc38a514c` 对应 `ghcr.io/qingsiliu/sub2api@sha256:cd19e7bd4aacbc7c8da029c52e835be67781ffb9cfc42ab4ae2dd2510448c42f`。给力候选 CI 9 项任务、13 项门禁通过，Stage 1,237 项功能检查和 46 项密钥与权限等检查通过。蓝绿演练和同镜像复测分别通过 39/40 项。与现网版本重叠运行时，模型请求 P95 分别增加 60.45 和 51.54 毫秒，吞吐比分别为 97.64% 和 96.18%。两次均未达到增量最多 10 毫秒、吞吐比至少 98% 的要求。[验收记录和发布阻断](https://github.com/QingsiLiu/geili-sub2api/blob/bf131c4a10b24b01c813aa146c900efc9ee77229/docs/reports/login-v0229-release-20261215/README.md)。
