@@ -16,6 +16,21 @@ import invoice from './invoice'
 import gptIq from './gptIq'
 
 export default {
+  walletMove: {
+    signedIn: 'Geili API · Signed in',
+    title: 'Confirm balance transfer',
+    changed: 'The request expired, the balance changed or this account cannot be transferred. Restart on the new site or contact the operator. Completed transfers are never credited twice.',
+    back: 'Back to dashboard',
+    amount: 'Old balance',
+    destination: 'Receiving account',
+    create: 'Create with current email',
+    after: 'New balance',
+    notice: 'Transfer at 1:1. Confirm you own the destination. Old keys will stop working. Create a new API key on the new site.',
+    debt: 'Negative balances carry over and are offset by top-ups.',
+    cancel: 'Cancel',
+    confirm: 'Confirm transfer',
+    loading: 'Checking your balance…',
+  },
   ...responseAudit,
   ...supplier,
   ...invoice,
