@@ -24,6 +24,11 @@ func RegisterAuthRoutes(
 ) {
 	// 创建速率限制器
 	rateLimiter := middleware.NewRateLimiter(redisClient)
+	// geili hook: wallet migration uses browser JWTs for consent and a separate signed peer route.
+	if handler.WalletEnabledGeili() {
+		v1.POST("/geili/peer", h.Auth.WalletPeerGeili)
+		v1.POST("/geili/:operation", gin.HandlerFunc(jwtAuth), servermiddleware.BackendModeUserGuard(settingService), panelRateLimiter.Global(), h.Auth.WalletConsentGeili)
+	}
 
 	// 公开接口
 	auth := v1.Group("/auth")

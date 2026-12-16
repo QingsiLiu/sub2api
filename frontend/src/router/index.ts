@@ -296,6 +296,13 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    // geili hook: keep this route on the existing logged-in origin.
+    path: '/geili-transfer',
+    name: 'GeiliTransfer',
+    component: () => import('@/views/auth/GeiliTransferView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: false, title: 'Geili API', titleKey: 'walletMove.title' }
+  },
+  {
     path: '/oauth/mcp/authorize',
     name: 'MCPOAuthAuthorize',
     component: () => import('@/views/auth/MCPOAuthAuthorizeView.vue'),

@@ -16,6 +16,21 @@ import invoice from './invoice'
 import gptIq from './gptIq'
 
 export default {
+  walletMove: {
+    signedIn: '给力 API · 旧站已登录',
+    title: '确认迁移额度',
+    changed: '该申请已失效、余额发生变化或账户暂时无法迁移。请从新站重新发起。已迁移的余额不会重复入账，如有疑问请联系站长。',
+    back: '返回控制台',
+    amount: '旧站账面余额',
+    destination: '转入新站',
+    create: '用当前邮箱开户',
+    after: '新站余额',
+    notice: '按 1∶1 转入。请确认接收账号属于你。迁移后旧站密钥停用，请在新站创建新的 API Key。',
+    debt: '负余额也会一并转入，后续充值自动抵扣。',
+    cancel: '取消',
+    confirm: '确认迁移',
+    loading: '正在核对余额…',
+  },
   ...responseAudit,
   ...supplier,
   ...invoice,
