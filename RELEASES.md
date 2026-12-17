@@ -1,3 +1,13 @@
+## 0.2.29-geili.5（旧站全站顶部迁移活动入口横幅，已上生产）
+
+继承生产 `0.2.29-geili.4` 固定 revision `c9bea037f793e4586a1c8e87fec8c7d1d95b762d`（及全部 363 份生产 SQL 迁移、Go 后端与管理密钥纵深安全防线），包含一笔前端升级提交（`93c1aafad`）：
+
+- **旧站全站顶部醒目迁移入口横幅**：新增 `GeiliMigrationBanner.vue`（琥珀/橙红高对比渐变条、闪烁活动角标、`$10` 赠金高亮与直达 `https://geiliapi.com/geili-transfer` CTA 按钮，支持 `prefers-reduced-motion` 与响应式布局），挂载至控制台顶栏（`AppHeader`）、首页（`HomeView`）、登录/注册/找回页（`AuthLayout`）、Key 用量查询页（`KeyUsageView`）与模型广场（`ModelPlazaView`）；`/geili-transfer` 确认页通过 `hideMigrationBanner` 自动隐藏，避免重复；同步补齐 `zh`/`en` 文案与组件单测。
+
+固定 revision `93c1aafad656f06be9fb81af65712ee93d54f86c`，镜像 `ghcr.io/qingsiliu/sub2api@sha256:0976027ae9eed34dc0362374d7ba727b7765c1c63ce97eb090d13513c43a4ba4`（`geili/main` 已合入 `38daf3cab`，文档提交不替换生产固定镜像）。候选 CI 首轮 9/9 任务、13/13 门禁通过；同镜像 Stage 受控蓝绿、40 项安全加固、15 项 `v0.2.29` 新特性、13 组 1,238 项全量功能及 `identity`/`v0223`/`legacy`/`go4`/`usage` 全部通过（契约 70 针对零 Go 后端/零 SQL 迁移纯前端变动延后重复计时演练并保留 `.29.3` 原始引擎证明，18 项篡改反例拒绝通过）。[候选 CI](https://github.com/QingsiLiu/sub2api/actions/runs/50098858637)
+
+2026-12-18 01:55:28 CST（UTC `2026-12-17T17:55:28Z`），固定镜像经 canonical 平滑切入生产蓝色 13103，旧 `.29.4` 于 02:05:35 自然排空 8 个在途 HTTP 请求后退出 0、无 OOM。连续健康 1,367 次全 200；保全 11 项、公网 15 项与双端 HMAC 签名 `ping` 验活全部通过，新版后台独占、重启 0、Go 4 GiB、363 份生产迁移逐字节一致。预检备份 `/srv/projects/geili-sub2api/.bluegreen/preflight-20261217T175312Z-93c1aafa`，发布备份 `/srv/projects/geili-sub2api/.bluegreen/20261217T175528Z-93c1aafa`。[运维报告](https://github.com/QingsiLiu/geili-sub2api/tree/main/docs/reports/wallet-banner-v0229-release-20261218)
+
 ## 0.2.29-geili.4（旧站余额迁移界面与交互动效升级，已上生产）
 
 继承生产 `0.2.29-geili.3` 固定 revision `8ee9046944c734ec9b2a79fe75df65106f61c7e9`（及全部 363 份生产 SQL 迁移、Go 后端与管理密钥纵深安全防线），包含一笔前端升级提交（`c9bea037f`）：
