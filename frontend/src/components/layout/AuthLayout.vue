@@ -1,8 +1,10 @@
 <template>
-  <div
-    class="relative flex min-h-screen justify-center overflow-hidden p-4"
-    :class="wide ? 'items-start sm:p-6 lg:p-8' : 'items-center'"
-  >
+  <div class="relative flex min-h-screen flex-col overflow-hidden">
+    <GeiliMigrationBanner :hidden="hideMigrationBanner" />
+    <div
+      class="relative flex flex-1 justify-center p-4"
+      :class="wide ? 'items-start sm:p-6 lg:p-8' : 'items-center'"
+    >
     <!-- Background -->
     <div
       class="absolute inset-0 bg-gradient-to-br from-gray-50 via-primary-50/30 to-gray-100 dark:from-dark-950 dark:via-dark-900 dark:to-dark-950"
@@ -64,6 +66,7 @@
         &copy; {{ currentYear }} {{ siteName }}. All rights reserved.
       </div>
     </div>
+    </div>
   </div>
 </template>
 
@@ -71,9 +74,13 @@
 import { computed, onMounted } from 'vue'
 import { useAppStore } from '@/stores'
 import { sanitizeUrl } from '@/utils/url'
+import GeiliMigrationBanner from '@/components/common/GeiliMigrationBanner.vue'
 
 // geili hook: ordinary authentication pages retain their existing narrow layout.
-withDefaults(defineProps<{ wide?: boolean }>(), { wide: false })
+withDefaults(defineProps<{ wide?: boolean; hideMigrationBanner?: boolean }>(), {
+  wide: false,
+  hideMigrationBanner: false,
+})
 
 const appStore = useAppStore()
 

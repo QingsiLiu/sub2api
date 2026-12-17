@@ -1,5 +1,5 @@
 <template>
-  <AuthLayout>
+  <AuthLayout hide-migration-banner>
     <div class="space-y-5" aria-live="polite" :aria-busy="busy">
       <!-- Header -->
       <div class="space-y-2">
