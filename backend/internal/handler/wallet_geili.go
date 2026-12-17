@@ -153,5 +153,5 @@ func (h *AuthHandler) WalletConsentGeili(c *gin.Context) {
 		response.Success(c, gin.H{"callback": walletOrigin("GEILI_NEW_ORIGIN") + "/geili-transfer#flow=" + in.Flow + "&code=" + out.Code})
 		return
 	}
-	response.Success(c, gin.H{"email": out.Email, "balance": out.Amount, "target": out.Target, "target_balance": out.TargetBalance, "proof": out.Proof, "cancel": walletOrigin("GEILI_NEW_ORIGIN") + "/"})
+	response.Success(c, gin.H{"email": out.Email, "balance": out.Amount, "aff_balance": out.AffAmount, "target": out.Target, "target_balance": out.TargetBalance, "proof": out.Proof, "cancel": walletOrigin("GEILI_NEW_ORIGIN") + "/"})
 }
