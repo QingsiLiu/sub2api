@@ -27,6 +27,9 @@ type WalletResult struct {
 	Source        int64
 	Email         string
 	Amount        string
+	AffAmount     string
+	InviterID     int64
+	Active        bool
 	Target        string
 	TargetBalance string
 	Proof         string

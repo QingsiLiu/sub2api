@@ -69,6 +69,7 @@ describe('GeiliTransferView', () => {
           data: {
             email: 'alice@example.com',
             balance: '12.3750',
+            aff_balance: '19.75000000',
             target: 'a***e (ID 42)',
             target_balance: '10.125',
             proof: 'proof-token-1',
@@ -89,6 +90,8 @@ describe('GeiliTransferView', () => {
 
     expect(wrapper.text()).toContain('alice@example.com')
     expect(wrapper.text()).toContain('$12.375')
+    expect(wrapper.text()).toContain('walletMove.affRewards')
+    expect(wrapper.text()).toContain('+$19.75')
     expect(wrapper.text()).toContain('$10.125')
     expect(wrapper.text()).toContain('$22.5')
     expect(wrapper.text()).toContain('a***e (ID 42)')

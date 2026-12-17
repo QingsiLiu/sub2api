@@ -33,6 +33,36 @@ func (r *userRepository) WalletHandoff(ctx context.Context, c service.WalletComm
 	return out, tx.Commit()
 }
 
+func walletAffiliateAndActivity(ctx context.Context, tx *sql.Tx, userID int64) (inviterID int64, affTotal string, hasAff bool, active bool, err error) {
+	affTotal = "0.00000000"
+	var affRowFound bool
+	err = tx.QueryRowContext(ctx, `
+SELECT COALESCE(inviter_id, 0),
+       (aff_quota + aff_frozen_quota)::text,
+       (aff_quota + aff_frozen_quota) > 0
+FROM user_affiliates
+WHERE user_id = $1
+FOR UPDATE`, userID).Scan(&inviterID, &affTotal, &hasAff)
+	if err == nil {
+		affRowFound = true
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return 0, "", false, false, err
+	}
+	_ = affRowFound
+	if err = tx.QueryRowContext(ctx, `
+SELECT EXISTS(SELECT 1 FROM usage_logs WHERE user_id = $1 LIMIT 1)
+    OR EXISTS(SELECT 1 FROM payment_orders WHERE user_id = $1 AND status = 'COMPLETED' LIMIT 1)
+    OR EXISTS(SELECT 1 FROM redeem_codes WHERE used_by = $1 LIMIT 1)
+    OR EXISTS(SELECT 1 FROM user_subscriptions WHERE user_id = $1 LIMIT 1)
+    OR EXISTS(SELECT 1 FROM user_affiliate_ledger WHERE user_id = $1 LIMIT 1)`, userID).Scan(&active); err != nil {
+		return 0, "", false, false, err
+	}
+	if hasAff {
+		active = true
+	}
+	return inviterID, affTotal, hasAff, active, nil
+}
+
 func walletTransition(ctx context.Context, tx *sql.Tx, c service.WalletCommand, out *service.WalletResult) error {
 	conflict := service.ErrWalletConflict
 	if c.Action == "open" {
@@ -46,8 +76,9 @@ func walletTransition(ctx context.Context, tx *sql.Tx, c service.WalletCommand, 
 		return err
 	}
 	var phase, challenge, tag, hash string
-	var valid, codeValid bool
-	err := tx.QueryRowContext(ctx, `SELECT phase,challenge,target,target_balance,expires_at>now(),coalesce(code_expires>now(),false),coalesce(code_hash,''),coalesce(user_id,0),coalesce(amount::text,''),coalesce(identity_tag,'') FROM geili_wallet_flows WHERE id=$1 FOR UPDATE`, c.Flow).Scan(&phase, &challenge, &out.Target, &out.TargetBalance, &valid, &codeValid, &hash, &out.Source, &out.Amount, &tag)
+	var valid, codeValid, hasAffStored bool
+	err := tx.QueryRowContext(ctx, `SELECT phase,challenge,target,target_balance,expires_at>now(),coalesce(code_expires>now(),false),coalesce(code_hash,''),coalesce(user_id,0),coalesce(amount::text,''),coalesce(aff_amount::text,'0.00000000'),coalesce(aff_amount,0)>0,coalesce(inviter_id,0),coalesce(source_active,false),coalesce(identity_tag,'') FROM geili_wallet_flows WHERE id=$1 FOR UPDATE`, c.Flow).
+		Scan(&phase, &challenge, &out.Target, &out.TargetBalance, &valid, &codeValid, &hash, &out.Source, &out.Amount, &out.AffAmount, &hasAffStored, &out.InviterID, &out.Active, &tag)
 	if err != nil {
 		return err
 	}
@@ -67,6 +98,11 @@ func walletTransition(ctx context.Context, tx *sql.Tx, c service.WalletCommand, 
 		if n, _ := res.RowsAffected(); n != 1 {
 			return conflict
 		}
+		if hasAffStored {
+			if _, err = tx.ExecContext(ctx, `UPDATE user_affiliates SET aff_quota = aff_quota + CAST($1 AS decimal(20,8)), updated_at=now() WHERE user_id=$2`, out.AffAmount, out.Source); err != nil {
+				return err
+			}
+		}
 		_, err = tx.ExecContext(ctx, `UPDATE geili_wallet_flows SET phase='released',updated_at=now() WHERE id=$1`, c.Flow)
 		return err
 	case "commit":
@@ -80,6 +116,22 @@ func walletTransition(ctx context.Context, tx *sql.Tx, c service.WalletCommand, 
 		// The account itself remains active for replacement subscription keys.
 		if _, err = tx.ExecContext(ctx, `UPDATE api_keys SET status='disabled',geili_retired=true,updated_at=now() WHERE user_id=$1 AND deleted_at IS NULL`, out.Source); err != nil {
 			return err
+		}
+		if hasAffStored {
+			if _, err = tx.ExecContext(ctx, `
+INSERT INTO user_affiliate_ledger (
+    user_id, action, amount, source_user_id,
+    balance_after, aff_quota_after, aff_frozen_quota_after, aff_history_quota_after,
+    created_at, updated_at
+)
+SELECT u.id, 'migrate', CAST($2 AS decimal(20,8)), NULL,
+       u.balance, ua.aff_quota, ua.aff_frozen_quota, ua.aff_history_quota,
+       now(), now()
+FROM users u
+JOIN user_affiliates ua ON ua.user_id = u.id
+WHERE u.id = $1`, out.Source, out.AffAmount); err != nil {
+				return err
+			}
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE geili_wallet_flows SET phase='done',updated_at=now() WHERE id=$1`, c.Flow)
 		return err
@@ -115,9 +167,16 @@ func walletTransition(ctx context.Context, tx *sql.Tx, c service.WalletCommand, 
 	if err != nil {
 		return err
 	}
+	inviterID, affTotal, hasAff, active, err := walletAffiliateAndActivity(ctx, tx, out.Source)
+	if err != nil {
+		return err
+	}
 	if phase == "open" {
 		out.Amount = amount
-		out.Proof = service.WalletDigest(c.Flow + "|" + strconv.FormatInt(out.Source, 10) + "|" + identity + "|" + amount)
+		out.AffAmount = affTotal
+		out.InviterID = inviterID
+		out.Active = active
+		out.Proof = service.WalletDigest(c.Flow + "|" + strconv.FormatInt(out.Source, 10) + "|" + identity + "|" + amount + "|" + affTotal)
 		if c.Action == "preview" {
 			return nil
 		}
@@ -129,19 +188,32 @@ func walletTransition(ctx context.Context, tx *sql.Tx, c service.WalletCommand, 
 			return err
 		}
 		out.Code = base64.RawURLEncoding.EncodeToString(code[:])
-		_, err = tx.ExecContext(ctx, `UPDATE geili_wallet_flows SET phase='issued',user_id=$2,amount=$3,identity_tag=$4,code_hash=$5,code_expires=now()+interval '90 seconds',updated_at=now() WHERE id=$1`, c.Flow, out.Source, amount, identity, service.WalletDigest(out.Code))
+		_, err = tx.ExecContext(ctx, `UPDATE geili_wallet_flows SET phase='issued',user_id=$2,amount=$3,aff_amount=$4,inviter_id=$5,source_active=$6,identity_tag=$7,code_hash=$8,code_expires=now()+interval '90 seconds',updated_at=now() WHERE id=$1`,
+			c.Flow, out.Source, amount, affTotal, inviterID, active, identity, service.WalletDigest(out.Code))
 		return err
 	}
-	if amount != out.Amount || tag != identity {
+	if amount != out.Amount || affTotal != out.AffAmount || tag != identity {
 		return conflict
 	}
 	if c.Action == "exchange" {
-		_, err = tx.ExecContext(ctx, `UPDATE geili_wallet_flows SET phase='redeemed',code_hash=NULL,updated_at=now() WHERE id=$1`, c.Flow)
+		out.InviterID = inviterID
+		out.Active = active
+		_, err = tx.ExecContext(ctx, `UPDATE geili_wallet_flows SET phase='redeemed',inviter_id=$2,source_active=$3,code_hash=NULL,updated_at=now() WHERE id=$1`, c.Flow, inviterID, active)
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE users SET balance=0,geili_wallet_flow=$1,updated_at=now() WHERE id=$2`, c.Flow, out.Source)
 	if err != nil {
 		return err
+	}
+	if hasAff {
+		// Clear both available and frozen affiliate balances and clear frozen_until
+		// on ledger entries so the background thaw job can never double-credit them.
+		if _, err = tx.ExecContext(ctx, `UPDATE user_affiliates SET aff_quota=0,aff_frozen_quota=0,updated_at=now() WHERE user_id=$1`, out.Source); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE user_affiliate_ledger SET frozen_until=NULL,updated_at=now() WHERE user_id=$1 AND frozen_until IS NOT NULL`, out.Source); err != nil {
+			return err
+		}
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE geili_wallet_flows SET phase='reserved',updated_at=now() WHERE id=$1`, c.Flow)
 	return err

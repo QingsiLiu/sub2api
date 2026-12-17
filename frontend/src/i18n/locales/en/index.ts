@@ -22,6 +22,7 @@ export default {
     changed: 'The request expired, the balance changed or this account cannot be transferred. Restart on the new site or contact the operator. Completed transfers are never credited twice.',
     back: 'Back to dashboard',
     amount: 'Old balance',
+    affRewards: 'Referral rewards included (available + pending thaw)',
     destination: 'Receiving account',
     create: 'Create with current email',
     after: 'New balance',
