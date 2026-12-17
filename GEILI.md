@@ -1,5 +1,7 @@
 # Geili fork 维护约定
 
+- 2026-12-18 生产固定 `0.2.29-geili.6`／`7e46ebae7eeea370f2f2094f484cae66dd0d0237`／`sha256:69b68f79dabf60de97028c49a97350ea547d19b86081fc3864b06115ef071795`。同 Stage 镜像完成蓝绿发布与旧版自然排空，扩展给力迁移协议同步转出返利余额（含清零 `frozen_until` 防重复解冻）、原邀请人 `inviter_id` 与历史活跃标记（Go 4 GiB、364 份迁移含新增 `290_wallet_handoff_affiliate_geili.sql`，契约 71 全量严格验收零性能例外通过）。详见 RELEASES.md。
+
 - 2026-12-18 生产固定 `0.2.29-geili.5`／`93c1aafad656f06be9fb81af65712ee93d54f86c`／`sha256:0976027ae9eed34dc0362374d7ba727b7765c1c63ce97eb090d13513c43a4ba4`。同 Stage 镜像完成蓝绿发布与旧版自然排空，在旧站全站顶部新增醒目新站迁移入口横幅直达 `https://geiliapi.com/geili-transfer`（零 Go 后端与 SQL 迁移变更，Go 4 GiB、363 份迁移一致，Stage 安全 40 项、特性 15 项、功能 1,238 项通过，契约 70 延后重复计时演练并保留 `.29.3` 原始引擎证明）。详见 RELEASES.md。
 
 - 2026-12-17 生产固定 `0.2.29-geili.4`／`c9bea037f793e4586a1c8e87fec8c7d1d95b762d`／`sha256:27e0f133a77a54202b69d459d3f4d9ba429e30464c579175bbc8a091caf8ed3a`。同 Stage 镜像完成蓝绿发布与旧版自然排空，升级旧站 `/geili-transfer` 余额迁移交互动效（零 Go 后端与 SQL 迁移变更，Go 4 GiB、363 份迁移一致，Stage 安全 40 项、特性 15 项、功能 1,237 项通过，契约 69 延后重复计时演练并保留 `.29.3` 原始引擎证明）。详见 RELEASES.md。

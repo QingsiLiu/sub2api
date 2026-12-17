@@ -1,3 +1,13 @@
+## 0.2.29-geili.6（旧站迁移扩展：返利余额全额转出、邀请链与历史活跃标记，已上生产）
+
+继承生产 `0.2.29-geili.5` 固定 revision `93c1aafad656f06be9fb81af65712ee93d54f86c`（保留全部 363 份既有生产 SQL 迁移逐字节一致并新增 `290_wallet_handoff_affiliate_geili.sql`，共 364 份），包含一笔前后端与迁移提交（`7e46ebae7`）：
+
+- **返利余额、邀请链与历史活跃迁移**：迁移预览与对端 `exchange` 返回旧站可提现+冻结返利总额（`aff_quota + aff_frozen_quota`）、原邀请人 `inviter_id` 及历史活跃标记 `source_active` 并绑定至 `Proof`；`reserve` 原子清零主余额、`aff_quota`、`aff_frozen_quota` 及 `user_affiliate_ledger.frozen_until = NULL`（杜绝后台解冻任务重复入账）；`release` 完整回滚恢复主余额与 `aff_quota`；`commit` 幂等写入单条 `action='migrate'` 审计流水并停用旧站 API Key；迁移确认页同步展示「同步迁移推广返利」提示，并附真实 PostgreSQL `-race` 集成测试。
+
+固定 revision `7e46ebae7eeea370f2f2094f484cae66dd0d0237`，镜像 `ghcr.io/qingsiliu/sub2api@sha256:69b68f79dabf60de97028c49a97350ea547d19b86081fc3864b06115ef071795`（`geili/main` 已合入 `6debca90a`，文档提交不替换生产固定镜像）。候选 CI 首轮 9/9 任务、13/13 门禁通过；同镜像 Stage 全量严格验收零豁免、零性能例外通过（40 项安全加固、15 项 `v0.2.29` 特性、返利与邀请链迁移端到端实测、13 组 1,236 项全量功能、蓝绿 40 项含 1,860.8s 长 SSE 及重叠 80k `-45.258 ms`/`1.0147`、80k A/A 校准 `+2.424 ms`/`0.9986`、80k 直接 Chat `-15.653 ms`/`1.0158` 与 80k 默认转发复测 `-1.366 ms`/`1.0229`，契约 71 与 28 项篡改反例拒绝全部通过）。[候选 CI](https://github.com/QingsiLiu/sub2api/actions/runs/50129183850)
+
+2026-12-18 06:13:09 CST（UTC `2026-12-17T22:13:09Z`），固定镜像经 canonical 平滑切入生产绿色 13105，旧 `.29.5` 于 06:23:15 自然排空退出 0、无 OOM。连续健康 939 次全 200；保全 11 项、公网 9 项、364 份生产迁移与双端 HMAC 签名 `ping` 验活全部通过，新版后台独占、重启 0、Go 4 GiB；上线后双端完成存量已迁用户 42 条邀请链（绑定 13 对）与 16 位用户剩余返利 `$207.404` 原子补录对账。预检备份 `/srv/projects/geili-sub2api/.bluegreen/preflight-20261217T221040Z-7e46ebae`，发布备份 `/srv/projects/geili-sub2api/.bluegreen/20261217T221308Z-7e46ebae`。[运维报告](https://github.com/QingsiLiu/geili-sub2api/tree/main/docs/reports/wallet-aff-v0229-release-20261218)
+
 ## 0.2.29-geili.5（旧站全站顶部迁移活动入口横幅，已上生产）
 
 继承生产 `0.2.29-geili.4` 固定 revision `c9bea037f793e4586a1c8e87fec8c7d1d95b762d`（及全部 363 份生产 SQL 迁移、Go 后端与管理密钥纵深安全防线），包含一笔前端升级提交（`93c1aafad`）：
