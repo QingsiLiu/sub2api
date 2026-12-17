@@ -1,3 +1,13 @@
+## 0.2.29-geili.4（旧站余额迁移界面与交互动效升级，已上生产）
+
+继承生产 `0.2.29-geili.3` 固定 revision `8ee9046944c734ec9b2a79fe75df65106f61c7e9`（及全部 363 份生产 SQL 迁移、Go 后端与管理密钥纵深安全防线），包含一笔前端升级提交（`c9bea037f`）：
+
+- **旧站 `/geili-transfer` 余额迁移确认页视觉与动效升级**：对齐新站 `geiliapi.com/geili-transfer` 设计语言，改为 `<AuthLayout>` 玻璃拟态卡片，新增登录态脉冲徽章、`sub.geiliapi.com → geiliapi.com` 光点路由桥、三步进度条、轨道核验/跳转加载态、精确 `BigInt` 合并预计余额展示、欠费/API Key 停用提示与 `prefers-reduced-motion` 无障碍支持，完整保留 `/geili/preview` 与 `/geili/approve` 契约并新增 3 项单元测试。
+
+固定 revision `c9bea037f793e4586a1c8e87fec8c7d1d95b762d`，镜像 `ghcr.io/qingsiliu/sub2api@sha256:27e0f133a77a54202b69d459d3f4d9ba429e30464c579175bbc8a091caf8ed3a`（`geili/main` 已合入 `c2ee81ab3`，文档提交不替换生产固定镜像）。候选 CI 首轮 9/9 任务、13/13 门禁通过；同镜像 Stage 受控蓝绿、40 项安全加固、15 项 `v0.2.29` 新特性、13 组 1,237 项全量功能及 `identity`/`v0223`/`legacy`/`go4`/`usage` 全部通过（契约 69 针对零 Go 后端/零 SQL 迁移纯前端变动，按用户当次催促上线要求延后重复计时演练并保留 `.29.3` 原始引擎证明，18 项篡改反例拒绝通过）。[候选 CI](https://github.com/QingsiLiu/sub2api/actions/runs/49990625383)
+
+2026-12-17 15:32:28 CST（UTC `2026-12-17T07:32:28Z`），固定镜像经 canonical 平滑切入生产绿色 13105，旧 `.29.3` 于 15:42:36 自然排空 63 个在途 HTTP 请求后退出 0、无 OOM。连续健康 1,357 次全 200；保全 11 项、公网 14 项与双端 HMAC 签名 `ping` 验活全部通过，新版后台独占、重启 0、Go 4 GiB、363 份生产迁移逐字节一致。预检备份 `/srv/projects/geili-sub2api/.bluegreen/preflight-20261217T073010Z-c9bea037`，发布备份 `/srv/projects/geili-sub2api/.bluegreen/20261217T073228Z-c9bea037`。[运维报告](https://github.com/QingsiLiu/geili-sub2api/tree/main/docs/reports/wallet-ui-v0229-release-20261217)
+
 ## 0.2.29-geili.3（余额迁移至 geiliapi.com，已上生产）
 
 继承生产 `0.2.29-geili.1` 固定 revision `932ed082c5e633225ec22614c31c7ed874b5d8b7`（及全部 Geili 二开、管理密钥纵深安全防线与官方 `v0.2.29`），包含两笔提交（`699913057`、`8ee904694`）：
