@@ -974,6 +974,8 @@ func (s *PaymentService) markFailed(ctx context.Context, oid int64, lease *payme
 	r := psErrMsg(cause)
 	if subscriptionV2Conflict(cause) {
 		r = "SUBSCRIPTION_PAID_REVIEW_REQUIRED: " + r
+	} else if errors.Is(cause, ErrWalletMigrated) {
+		r = "WALLET_MIGRATED_REVIEW_REQUIRED: " + r
 	}
 	// The lease version prevents a stale worker from overwriting a newer owner.
 	c, e := s.entClient.PaymentOrder.Update().
@@ -986,7 +988,7 @@ func (s *PaymentService) markFailed(ctx context.Context, oid int64, lease *payme
 	if e != nil {
 		slog.Error("mark FAILED", "orderID", oid, "error", e)
 	}
-	if c > 0 {
+	if c > 0 && !s.hasAuditLog(ctx, oid, "FULFILLMENT_FAILED") {
 		s.writeAuditLog(ctx, oid, "FULFILLMENT_FAILED", "system", map[string]any{"reason": r})
 	}
 }

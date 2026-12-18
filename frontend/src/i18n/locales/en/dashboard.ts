@@ -196,6 +196,7 @@ export default {
     failedToSave: 'Failed to save API key',
     failedToDelete: 'Failed to delete API key',
     failedToUpdateStatus: 'Failed to update API key status',
+    keyRetiredCannotEnable: 'This API key was permanently retired after wallet migration and cannot be re-enabled. Please create a new key instead.',
     clickToChangeGroup: 'Click to change group',
     groupChangedSuccess: 'Group changed successfully',
     failedToChangeGroup: 'Failed to change group',
@@ -383,6 +384,8 @@ export default {
     status: {
       active: 'Active',
       inactive: 'Inactive',
+      disabled: 'Disabled',
+      retired: 'Retired (Migrated)',
       quota_exhausted: 'Quota Exhausted',
       expired: 'Expired',
     },

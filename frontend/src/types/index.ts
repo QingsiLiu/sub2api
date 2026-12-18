@@ -776,7 +776,8 @@ export interface ApiKey {
   group_id: number | null
   subscription_id?: number | null
   route_preferences?: Record<string, string>
-  status: 'active' | 'inactive' | 'quota_exhausted' | 'expired'
+  status: 'active' | 'inactive' | 'disabled' | 'quota_exhausted' | 'expired'
+  geili_retired?: boolean
   ip_whitelist: string[]
   ip_blacklist: string[]
   last_used_at: string | null

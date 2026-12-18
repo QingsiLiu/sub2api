@@ -93,6 +93,9 @@ func (r *apiKeyRepository) GetByID(ctx context.Context, id int64) (*service.APIK
 	if err := r.hydrateCompositeGroups(ctx, []*service.APIKey{key}); err != nil {
 		return nil, err
 	}
+	if err := r.attachGeiliRetiredFlagsPtrs(ctx, []*service.APIKey{key}); err != nil {
+		return nil, err
+	}
 	return key, nil
 }
 
@@ -115,6 +118,9 @@ func (r *apiKeyRepository) GetByIDForUpdate(ctx context.Context, id int64) (*ser
 	}
 	key := apiKeyEntityToService(m)
 	if err := r.hydrateCompositeGroups(ctx, []*service.APIKey{key}); err != nil {
+		return nil, err
+	}
+	if err := r.attachGeiliRetiredFlagsPtrs(ctx, []*service.APIKey{key}); err != nil {
 		return nil, err
 	}
 	return key, nil
@@ -397,6 +403,9 @@ func (r *apiKeyRepository) Update(ctx context.Context, key *service.APIKey, fiel
 
 	affected, err := builder.Save(ctx)
 	if err != nil {
+		if isCheckConstraintViolation(err, "api_keys_check") {
+			return service.ErrAPIKeyRetired.WithCause(err)
+		}
 		return err
 	}
 	if affected == 0 {
@@ -551,6 +560,9 @@ func (r *apiKeyRepository) ListByUserID(ctx context.Context, userID int64, param
 	if err := r.attachLastUsedIPs(ctx, outKeys); err != nil {
 		return nil, nil, err
 	}
+	if err := r.attachGeiliRetiredFlags(ctx, outKeys); err != nil {
+		return nil, nil, err
+	}
 
 	return outKeys, paginationResultFromTotal(int64(total), params), nil
 }
@@ -574,7 +586,65 @@ func (r *apiKeyRepository) ListAllByUserID(ctx context.Context, userID int64, fi
 	if err := r.attachLastUsedIPs(ctx, outKeys); err != nil {
 		return nil, err
 	}
+	if err := r.attachGeiliRetiredFlags(ctx, outKeys); err != nil {
+		return nil, err
+	}
 	return outKeys, nil
+}
+
+func (r *apiKeyRepository) attachGeiliRetiredFlags(ctx context.Context, keys []service.APIKey) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	refs := make([]*service.APIKey, len(keys))
+	for i := range keys {
+		refs[i] = &keys[i]
+	}
+	return r.attachGeiliRetiredFlagsPtrs(ctx, refs)
+}
+
+func (r *apiKeyRepository) attachGeiliRetiredFlagsPtrs(ctx context.Context, keys []*service.APIKey) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	if r.client != nil && r.client.Driver() != nil && r.client.Driver().Dialect() != dialect.Postgres {
+		return nil
+	}
+	exec := txAwareSQLExecutor(ctx, r.sql, r.client)
+	if exec == nil {
+		return nil
+	}
+	ids := make([]int64, 0, len(keys))
+	for _, k := range keys {
+		if k != nil && k.ID > 0 {
+			ids = append(ids, k.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := exec.QueryContext(ctx, `SELECT id FROM api_keys WHERE id = ANY($1) AND geili_retired = true`, pq.Array(ids))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	retired := make(map[int64]struct{})
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		retired[id] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, k := range keys {
+		if k != nil {
+			_, k.GeiliRetired = retired[k.ID]
+		}
+	}
+	return nil
 }
 
 func (r *apiKeyRepository) attachLastUsedIPs(ctx context.Context, keys []service.APIKey) error {

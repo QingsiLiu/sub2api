@@ -498,6 +498,7 @@ export default {
       PAYMENT_DISABLED: '支付系统已关闭',
       USER_INACTIVE: '账号已被禁用',
       BALANCE_PAYMENT_DISABLED: '余额充值功能已关闭',
+      WALLET_MIGRATED: '您的账户余额已迁移至新站（geiliapi.com），老站已关闭余额充值，请前往新站充值',
       INVALID_AMOUNT: '金额无效',
       INVALID_INPUT: '参数有误',
       PLAN_NOT_AVAILABLE: '套餐不存在或已下架',

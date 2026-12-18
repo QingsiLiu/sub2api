@@ -95,3 +95,17 @@ func isUniqueConstraintViolation(err error) bool {
 		strings.Contains(msg, "unique constraint") ||
 		strings.Contains(msg, "duplicate entry")
 }
+
+// isCheckConstraintViolation 判断错误是否违反了指定名称的 PostgreSQL CHECK 约束（23514）。
+func isCheckConstraintViolation(err error, constraint string) bool {
+	if err == nil || constraint == "" {
+		return false
+	}
+	var pgErr *pq.Error
+	if errors.As(err, &pgErr) {
+		return pgErr.Code == "23514" && pgErr.Constraint == constraint
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "check constraint") &&
+		strings.Contains(msg, strings.ToLower(constraint))
+}

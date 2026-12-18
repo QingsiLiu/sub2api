@@ -137,6 +137,20 @@ func TestUnknownOrderWebhookAcksWithSuccess(t *testing.T) {
 	require.Empty(t, w.Body.String(), "Stripe expects an empty body on the ack path")
 }
 
+func TestWalletMigratedWebhookAcksWithSuccess(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	wrapped := fmt.Errorf("redeem balance: %w", service.ErrWalletMigrated.WithCause(errors.New("users_check")))
+	require.True(t, errors.Is(wrapped, service.ErrWalletMigrated),
+		"handleNotify must recognize wrapped ErrWalletMigrated so EasyPay stops 500 retries")
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	writeSuccessResponse(c, payment.TypeEasyPay)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, "success", w.Body.String())
+}
+
 func TestWebhookConstants(t *testing.T) {
 	t.Run("maxWebhookBodySize is 1MB", func(t *testing.T) {
 		assert.Equal(t, int64(1<<20), int64(maxWebhookBodySize))

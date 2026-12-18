@@ -513,9 +513,15 @@ const handleRedeem = async () => {
     // Show success toast
     appStore.showSuccess(t('redeem.codeRedeemSuccess'))
   } catch (error: any) {
-    errorMessage.value = error.response?.data?.detail || t('redeem.failedToRedeem')
-
-    appStore.showError(t('redeem.redeemFailed'))
+    const reason = error?.reason || error?.response?.data?.reason
+    if (reason === 'WALLET_MIGRATED') {
+      const migratedMsg = t('payment.errors.WALLET_MIGRATED')
+      errorMessage.value = migratedMsg
+      appStore.showError(migratedMsg)
+    } else {
+      errorMessage.value = error.response?.data?.detail || error?.message || t('redeem.failedToRedeem')
+      appStore.showError(t('redeem.redeemFailed'))
+    }
   } finally {
     submitting.value = false
   }

@@ -95,6 +95,7 @@ func APIKeyFromService(k *service.APIKey) *APIKey {
 		BillingSource:  k.BillingSource, RoutingMode: apiKeyRoutingMode(k), GroupIDs: k.GroupIDs,
 		RoutePreferences:   k.RoutePreferences,
 		Status:             k.Status,
+		GeiliRetired:       k.GeiliRetired,
 		IPWhitelist:        k.IPWhitelist,
 		IPBlacklist:        k.IPBlacklist,
 		LastUsedAt:         k.LastUsedAt,
