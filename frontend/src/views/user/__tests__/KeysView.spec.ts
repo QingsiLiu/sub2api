@@ -181,6 +181,7 @@ const DataTableStub = {
         </div>
         <slot name="cell-name" :value="row.name" :row="row" />
         <div data-test="key-group"><slot name="cell-group" :row="row" /></div>
+        <div data-test="key-status"><slot name="cell-status" :value="row.status" :row="row" /></div>
         <div data-test="key-usage"><slot name="cell-usage" :row="row" /></div>
         <slot name="cell-actions" :row="row" />
         <div data-test="current-concurrency">
@@ -915,6 +916,35 @@ describe('user KeysView column settings', () => {
       await flushPromises()
       expect(usage()).not.toContain('$')
       consoleError.mockRestore()
+    })
+  })
+
+  describe('retired keys after wallet migration', () => {
+    it('renders retired badge and disables re-enable button without calling toggleStatus', async () => {
+      listKeys.mockResolvedValueOnce({
+        items: [{
+          ...createApiKey(),
+          id: 9007,
+          status: 'disabled',
+          geili_retired: true,
+        }],
+        total: 1,
+        page: 1,
+        page_size: 10,
+        pages: 1,
+      })
+
+      const wrapper = await mountView()
+      expect(wrapper.text()).toContain('keys.status.retired')
+
+      const toggleBtn = wrapper
+        .findAll('button')
+        .find((b) => b.text().includes('keys.enable'))
+      expect(toggleBtn).toBeDefined()
+      expect(toggleBtn!.attributes('disabled')).toBeDefined()
+      await toggleBtn!.trigger('click')
+      await flushPromises()
+      expect(keysAPI.toggleStatus).not.toHaveBeenCalled()
     })
   })
 })

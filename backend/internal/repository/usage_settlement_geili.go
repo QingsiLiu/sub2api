@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -344,6 +345,7 @@ func (r *usageBillingRepository) deliverSettlementUsage(ctx context.Context, id 
 	}
 	log := detail.UsageLog()
 	log.ActualCost = amount
+	sanitizeUsageLogVarcharFieldsGeili(log)
 	inserted, err := (&usageLogRepository{}).createSingle(ctx, tx, log)
 	if err != nil {
 		return err
@@ -384,6 +386,37 @@ var settlementUsageReplacementColumns = []string{
 	"input_tokens", "output_tokens", "cache_creation_tokens", "cache_read_tokens", "cache_creation_5m_tokens", "cache_creation_1h_tokens", "cache_creation_30m_tokens", "cache_creation_12h_tokens", "image_output_tokens", "image_output_cost", "image_input_tokens", "image_input_cost",
 	"input_cost", "output_cost", "cache_creation_cost", "cache_read_cost", "total_cost", "actual_cost", "rate_multiplier", "account_rate_multiplier", "billing_type", "request_type", "stream", "openai_ws_mode", "duration_ms", "first_token_ms", "user_agent", "ip_address",
 	"image_count", "image_size", "image_input_size", "image_output_size", "image_size_source", "image_size_breakdown", "video_count", "video_resolution", "video_duration_seconds", "service_tier", "reasoning_effort", "requested_reasoning_effort", "inbound_endpoint", "upstream_endpoint", "cache_ttl_overridden", "long_context_billing_applied", "channel_id", "model_mapping_chain", "billing_tier", "billing_mode", "account_stats_cost", "route_billing_snapshot", "upstream_request_id", "session_id", "native_compaction_v2", "created_at",
+}
+
+func truncateUTF8RunesGeili(s *string, maxRunes int) {
+	if s == nil || maxRunes <= 0 {
+		return
+	}
+	val := *s
+	if utf8.RuneCountInString(val) <= maxRunes {
+		return
+	}
+	runes := []rune(val)
+	truncated := string(runes[:maxRunes])
+	*s = truncated
+}
+
+// sanitizeUsageLogVarcharFieldsGeili clamps legacy oversized non-financial
+// metadata strings (e.g. a prompt mistakenly stored in image_input_size) so
+// usage_logs delivery never loops forever on PostgreSQL varchar(N) constraints.
+func sanitizeUsageLogVarcharFieldsGeili(log *service.UsageLog) {
+	if log == nil {
+		return
+	}
+	truncateUTF8RunesGeili(log.ImageSize, 10)
+	truncateUTF8RunesGeili(log.VideoResolution, 10)
+	truncateUTF8RunesGeili(log.ImageSizeSource, 16)
+	truncateUTF8RunesGeili(log.ServiceTier, 16)
+	truncateUTF8RunesGeili(log.BillingMode, 20)
+	truncateUTF8RunesGeili(log.ReasoningEffort, 20)
+	truncateUTF8RunesGeili(log.RequestedReasoningEffort, 20)
+	truncateUTF8RunesGeili(log.ImageInputSize, 32)
+	truncateUTF8RunesGeili(log.ImageOutputSize, 32)
 }
 
 func replaceZeroUsagePlaceholder(ctx context.Context, tx *sql.Tx, log *service.UsageLog, raw []byte) error {

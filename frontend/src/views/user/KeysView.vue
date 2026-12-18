@@ -357,15 +357,15 @@
             <span v-else class="text-sm text-gray-400 dark:text-dark-500">{{ t('keys.noExpiration') }}</span>
           </template>
 
-          <template #cell-status="{ value }">
+          <template #cell-status="{ value, row }">
             <span :class="[
               'badge',
               value === 'active' ? 'badge-success' :
               value === 'quota_exhausted' ? 'badge-warning' :
               value === 'expired' ? 'badge-danger' :
               'badge-gray'
-            ]">
-              {{ t('keys.status.' + value) }}
+            ]" :title="row.geili_retired ? t('keys.keyRetiredCannotEnable') : undefined">
+              {{ row.geili_retired ? t('keys.status.retired') : t('keys.status.' + value) }}
             </span>
           </template>
 
@@ -409,11 +409,15 @@
               <!-- Toggle Status Button -->
               <button
                 @click="toggleKeyStatus(row)"
+                :disabled="Boolean(row.geili_retired)"
+                :title="row.geili_retired ? t('keys.keyRetiredCannotEnable') : undefined"
                 :class="[
                   'flex flex-col items-center gap-0.5 rounded-lg p-1.5 transition-colors',
-                  row.status === 'active'
-                    ? 'text-gray-500 hover:bg-yellow-50 hover:text-yellow-600 dark:hover:bg-yellow-900/20 dark:hover:text-yellow-400'
-                    : 'text-gray-500 hover:bg-green-50 hover:text-green-600 dark:hover:bg-green-900/20 dark:hover:text-green-400'
+                  row.geili_retired
+                    ? 'cursor-not-allowed text-gray-300 dark:text-dark-600'
+                    : row.status === 'active'
+                      ? 'text-gray-500 hover:bg-yellow-50 hover:text-yellow-600 dark:hover:bg-yellow-900/20 dark:hover:text-yellow-400'
+                      : 'text-gray-500 hover:bg-green-50 hover:text-green-600 dark:hover:bg-green-900/20 dark:hover:text-green-400'
                 ]"
               >
                 <Icon v-if="row.status === 'active'" name="ban" size="sm" />
@@ -615,7 +619,11 @@
             v-model="formData.status"
             :options="statusOptions"
             :placeholder="t('keys.selectStatus')"
+            :disabled="Boolean(selectedKey?.geili_retired)"
           />
+          <p v-if="selectedKey?.geili_retired" class="input-hint text-amber-600 dark:text-amber-400">
+            {{ t('keys.keyRetiredCannotEnable') }}
+          </p>
         </div>
 
         <!-- IP Restriction Section -->
@@ -1644,7 +1652,10 @@ const legacySubscriptionOptions = computed(() =>
 )
 
 const shouldSubmitEditStatus = (key: ApiKey, status: 'active' | 'inactive') => {
-  if (key.status === 'quota_exhausted' || key.status === 'expired') {
+  if (key.geili_retired) {
+    return false
+  }
+  if (key.status === 'quota_exhausted' || key.status === 'expired' || key.status === 'disabled') {
     return status === 'active'
   }
   return true
@@ -1891,7 +1902,7 @@ const editKey = (key: ApiKey) => {
     group_id: key.group_id,
     subscription_id: key.subscription_id ?? null,
     route_preferences: { ...(key.route_preferences ?? {}) },
-    status: key.status === 'quota_exhausted' || key.status === 'expired' ? 'inactive' : key.status,
+    status: key.status === 'quota_exhausted' || key.status === 'expired' || key.status === 'disabled' ? 'inactive' : key.status,
     enable_ip_restriction: hasIPRestriction,
     ip_whitelist: (key.ip_whitelist || []).join('\n'),
     ip_blacklist: (key.ip_blacklist || []).join('\n'),
@@ -1909,6 +1920,10 @@ const editKey = (key: ApiKey) => {
 }
 
 const toggleKeyStatus = async (key: ApiKey) => {
+  if (key.geili_retired) {
+    appStore.showError(t('keys.keyRetiredCannotEnable'))
+    return
+  }
   const newStatus = key.status === 'active' ? 'inactive' : 'active'
   try {
     await keysAPI.toggleStatus(key.id, newStatus)
@@ -1916,8 +1931,13 @@ const toggleKeyStatus = async (key: ApiKey) => {
       newStatus === 'active' ? t('keys.keyEnabledSuccess') : t('keys.keyDisabledSuccess')
     )
     loadApiKeys()
-  } catch (error) {
-    appStore.showError(t('keys.failedToUpdateStatus'))
+  } catch (error: any) {
+    const reason = error?.reason || error?.response?.data?.reason
+    if (reason === 'API_KEY_RETIRED') {
+      appStore.showError(t('keys.keyRetiredCannotEnable'))
+      return
+    }
+    appStore.showError(error?.response?.data?.detail || error?.message || t('keys.failedToUpdateStatus'))
   }
 }
 
@@ -2095,7 +2115,11 @@ const handleSubmit = async () => {
     closeModals()
     loadApiKeys()
   } catch (error: any) {
-    const errorMsg = error.response?.data?.detail || error.message || t('keys.failedToSave')
+    const reason = error?.reason || error?.response?.data?.reason
+    const errorMsg =
+      reason === 'API_KEY_RETIRED'
+        ? t('keys.keyRetiredCannotEnable')
+        : error.response?.data?.detail || error.message || t('keys.failedToSave')
     appStore.showError(errorMsg)
     // Don't advance tour on error
   } finally {

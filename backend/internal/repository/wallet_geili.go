@@ -9,8 +9,79 @@ import (
 	"errors"
 	"strconv"
 
+	"entgo.io/ent/dialect"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 )
+
+func (r *userRepository) IsWalletMigrated(ctx context.Context, userID int64) (bool, error) {
+	if r == nil || userID <= 0 {
+		return false, nil
+	}
+	if r.client != nil && r.client.Driver() != nil && r.client.Driver().Dialect() != dialect.Postgres {
+		return false, nil
+	}
+	exec := txAwareSQLExecutor(ctx, r.sql, r.client)
+	if exec == nil {
+		return false, nil
+	}
+	rows, err := exec.QueryContext(ctx, `SELECT geili_wallet_flow IS NOT NULL FROM users WHERE id = $1 AND deleted_at IS NULL`, userID)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		return false, rows.Err()
+	}
+	var migrated bool
+	if err := rows.Scan(&migrated); err != nil {
+		return false, err
+	}
+	return migrated, rows.Err()
+}
+
+// lookupCommittedWalletFlowGeili returns the wallet flow ID and true ONLY when
+// the user's wallet handoff is permanently committed (phase='done'). A transient
+// 'reserved' flow returns done=false so callers retry until commit or release.
+func lookupCommittedWalletFlowGeili(ctx context.Context, db *sql.DB, userID int64) (string, bool, error) {
+	if db == nil || userID <= 0 {
+		return "", false, nil
+	}
+	var flowID string
+	err := db.QueryRowContext(ctx, `
+		SELECT u.geili_wallet_flow
+		FROM users u
+		JOIN geili_wallet_flows f ON f.id = u.geili_wallet_flow
+		WHERE u.id = $1 AND u.deleted_at IS NULL AND f.phase = 'done'
+	`, userID).Scan(&flowID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return flowID, true, nil
+}
+
+func lookupCommittedWalletFlowTxGeili(ctx context.Context, tx *sql.Tx, userID int64) (string, bool, error) {
+	if tx == nil || userID <= 0 {
+		return "", false, nil
+	}
+	var flowID string
+	err := tx.QueryRowContext(ctx, `
+		SELECT u.geili_wallet_flow
+		FROM users u
+		JOIN geili_wallet_flows f ON f.id = u.geili_wallet_flow
+		WHERE u.id = $1 AND u.deleted_at IS NULL AND f.phase = 'done'
+		FOR SHARE OF u, f
+	`, userID).Scan(&flowID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return flowID, true, nil
+}
 
 func (r *userRepository) WalletHandoff(ctx context.Context, c service.WalletCommand) (service.WalletResult, error) {
 	var out service.WalletResult

@@ -46,6 +46,7 @@ var (
 	ErrInvalidIPPattern     = infraerrors.BadRequest("INVALID_IP_PATTERN", "invalid IP or CIDR pattern")
 	// ErrAPIKeyExpired        = infraerrors.Forbidden("API_KEY_EXPIRED", "api key has expired")
 	ErrAPIKeyExpired = infraerrors.Forbidden("API_KEY_EXPIRED", "api key 已过期")
+	ErrAPIKeyRetired = infraerrors.Forbidden("API_KEY_RETIRED", "this API key was retired after wallet migration and cannot be re-enabled; please create a new API key")
 	// ErrAPIKeyQuotaExhausted = infraerrors.TooManyRequests("API_KEY_QUOTA_EXHAUSTED", "api key quota exhausted")
 	ErrAPIKeyQuotaExhausted          = infraerrors.TooManyRequests("API_KEY_QUOTA_EXHAUSTED", "api key 额度已用完")
 	ErrSubscriptionSelectionRequired = infraerrors.BadRequest("SUBSCRIPTION_SELECTION_REQUIRED", "select one active subscription for a composite API key")
@@ -1162,6 +1163,9 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 	// 上面的自动复活分支可能改了 status，这里统一登记。
 	if apiKey.Status != originalStatus {
 		fields.Status = true
+	}
+	if apiKey.GeiliRetired && fields.Status && apiKey.Status != StatusAPIKeyDisabled {
+		return nil, ErrAPIKeyRetired
 	}
 
 	if err := s.apiKeyRepo.Update(ctx, apiKey, fields); err != nil {

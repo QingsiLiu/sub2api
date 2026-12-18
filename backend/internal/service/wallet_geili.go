@@ -6,9 +6,28 @@ import (
 	"encoding/base64"
 	"errors"
 	"time"
+
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 )
 
-var ErrWalletConflict = errors.New("wallet changed or unavailable")
+var (
+	ErrWalletConflict = errors.New("wallet changed or unavailable")
+	ErrWalletMigrated = infraerrors.Forbidden("WALLET_MIGRATED", "balance has been migrated to geiliapi.com; please recharge on the new site")
+)
+
+// WalletMigrationChecker reports whether a user's old-site wallet balance has
+// been locked or migrated by a Geili wallet handoff flow.
+type WalletMigrationChecker interface {
+	IsWalletMigrated(ctx context.Context, userID int64) (bool, error)
+}
+
+func isUserWalletMigrated(ctx context.Context, repo UserRepository, userID int64) (bool, error) {
+	checker, ok := repo.(WalletMigrationChecker)
+	if !ok || userID <= 0 {
+		return false, nil
+	}
+	return checker.IsWalletMigrated(ctx, userID)
+}
 
 // Browser actions are always scoped to the authenticated subject. Only the
 // authenticated peer may exchange codes, reserve, acknowledge or release funds.

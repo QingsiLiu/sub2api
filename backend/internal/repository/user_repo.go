@@ -923,6 +923,9 @@ func (r *userRepository) UpdateBalance(ctx context.Context, id int64, amount flo
 	}
 	n, err := update.Save(ctx)
 	if err != nil {
+		if isCheckConstraintViolation(err, "users_check") {
+			return service.ErrWalletMigrated.WithCause(err)
+		}
 		return translatePersistenceError(err, service.ErrUserNotFound, nil)
 	}
 	if n == 0 {
@@ -940,6 +943,9 @@ func (r *userRepository) ApplyRedeemBalanceAdjustment(ctx context.Context, id in
 	client := clientFromContext(ctx, r.client)
 	result, err := client.ExecContext(ctx, updateSQL, delta, id)
 	if err != nil {
+		if isCheckConstraintViolation(err, "users_check") {
+			return service.ErrWalletMigrated.WithCause(err)
+		}
 		return err
 	}
 	affected, err := result.RowsAffected()
@@ -1036,6 +1042,9 @@ func (r *userRepository) AdjustBalance(ctx context.Context, id int64, delta floa
 	`
 	change, ok, err := scanBalanceChange(ctx, clientFromContext(ctx, r.client), updateSQL, delta, id)
 	if err != nil {
+		if isCheckConstraintViolation(err, "users_check") {
+			return service.BalanceChange{}, service.ErrWalletMigrated.WithCause(err)
+		}
 		return service.BalanceChange{}, err
 	}
 	if ok {
@@ -1074,6 +1083,9 @@ func (r *userRepository) SetBalance(ctx context.Context, id int64, value float64
 	`
 	change, ok, err := scanBalanceChange(ctx, clientFromContext(ctx, r.client), updateSQL, value, id)
 	if err != nil {
+		if isCheckConstraintViolation(err, "users_check") {
+			return service.BalanceChange{}, service.ErrWalletMigrated.WithCause(err)
+		}
 		return service.BalanceChange{}, err
 	}
 	if !ok {
@@ -1150,6 +1162,9 @@ func (r *userRepository) ApplyRedeemConcurrencyAdjustment(ctx context.Context, i
 	client := clientFromContext(ctx, r.client)
 	result, err := client.ExecContext(ctx, updateSQL, delta, id)
 	if err != nil {
+		if isCheckConstraintViolation(err, "users_check") {
+			return service.ErrWalletMigrated.WithCause(err)
+		}
 		return err
 	}
 	affected, err := result.RowsAffected()

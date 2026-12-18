@@ -58,6 +58,15 @@ func (s *PaymentService) CreateOrder(ctx context.Context, req CreateOrderRequest
 	if user.Status != payment.EntityStatusActive {
 		return nil, infraerrors.Forbidden("USER_INACTIVE", "user account is disabled")
 	}
+	if req.OrderType == payment.OrderTypeBalance {
+		migrated, mErr := isUserWalletMigrated(ctx, s.userRepo, req.UserID)
+		if mErr != nil {
+			return nil, fmt.Errorf("check wallet migration: %w", mErr)
+		}
+		if migrated {
+			return nil, ErrWalletMigrated
+		}
+	}
 	if s.notificationEmailService != nil {
 		s.notificationEmailService.RememberRecipientLocale(ctx, req.UserID, user.Email, req.Locale)
 	}

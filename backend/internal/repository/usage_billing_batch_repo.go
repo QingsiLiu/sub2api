@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"math"
 	"sort"
 	"strings"
@@ -56,6 +57,16 @@ func (r *usageBillingRepository) ApplyBatch(ctx context.Context, cmds []*service
 		return nil, err
 	}
 
+	outcomes, err := r.applyBatchOnce(ctx, userID, cmds, false)
+	if err != nil && isCheckConstraintViolation(err, "users_check") {
+		if _, done, checkErr := lookupCommittedWalletFlowGeili(ctx, r.db, userID); checkErr == nil && done {
+			return r.applyBatchOnce(ctx, userID, cmds, true)
+		}
+	}
+	return outcomes, err
+}
+
+func (r *usageBillingRepository) applyBatchOnce(ctx context.Context, userID int64, cmds []*service.UsageBillingCommand, allowMigratedWalletSkip bool) (_ []service.UsageBillingBatchOutcome, err error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -80,7 +91,7 @@ func (r *usageBillingRepository) ApplyBatch(ctx context.Context, cmds []*service
 	if err := applyUsageBillingBatchSubscriptions(ctx, tx, cmds, applied); err != nil {
 		return nil, err
 	}
-	if err := applyUsageBillingBatchBalance(ctx, tx, userID, cmds, applied, outcomes); err != nil {
+	if err := applyUsageBillingBatchBalance(ctx, tx, userID, cmds, applied, outcomes, allowMigratedWalletSkip); err != nil {
 		return nil, err
 	}
 	if err := applyUsageBillingBatchAPIKeys(ctx, tx, cmds, applied, outcomes); err != nil {
@@ -339,13 +350,34 @@ func applyUsageBillingBatchSubscriptions(ctx context.Context, tx *sql.Tx, cmds [
 	return nil
 }
 
-func applyUsageBillingBatchBalance(ctx context.Context, tx *sql.Tx, userID int64, cmds []*service.UsageBillingCommand, applied []bool, outcomes []service.UsageBillingBatchOutcome) error {
+func applyUsageBillingBatchBalance(ctx context.Context, tx *sql.Tx, userID int64, cmds []*service.UsageBillingCommand, applied []bool, outcomes []service.UsageBillingBatchOutcome, allowMigratedWalletSkip bool) error {
 	groups, _ := groupUsageBillingAmounts(cmds, applied, func(cmd *service.UsageBillingCommand) (int64, float64, bool) {
 		return userID, cmd.BalanceCost, true
 	})
 	group := groups[userID]
 	if group == nil {
 		return nil
+	}
+
+	if allowMigratedWalletSkip {
+		flowID, done, err := lookupCommittedWalletFlowTxGeili(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		if done {
+			for _, i := range group.indexes {
+				zero := 0.0
+				outcomes[i].Result.NewBalance = &zero
+				outcomes[i].Result.BalanceOverdrafted = true
+			}
+			slog.Warn("usage_settlement.batch_balance_skipped_wallet_migrated",
+				"user_id", userID,
+				"batch_size", len(group.indexes),
+				"balance_cost", group.sum.InexactFloat64(),
+				"wallet_flow", flowID,
+			)
+			return nil
+		}
 	}
 
 	var newBalance decimal.Decimal

@@ -65,6 +65,7 @@ type APIKey struct {
 	SubscriptionID   *int64            `json:"subscription_id,omitempty"`
 	RoutePreferences map[string]string `json:"route_preferences,omitempty"`
 	Status           string            `json:"status"`
+	GeiliRetired     bool              `json:"geili_retired,omitempty"`
 	IPWhitelist      []string          `json:"ip_whitelist"`
 	IPBlacklist      []string          `json:"ip_blacklist"`
 	LastUsedAt       *time.Time        `json:"last_used_at"`

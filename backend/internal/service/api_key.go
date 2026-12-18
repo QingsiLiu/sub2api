@@ -41,6 +41,7 @@ type APIKey struct {
 	SubscriptionID   *int64
 	RoutePreferences map[string]string
 	Status           string
+	GeiliRetired     bool
 	IPWhitelist      []string
 	IPBlacklist      []string
 	// 预编译的 IP 规则，用于认证热路径避免重复 ParseIP/ParseCIDR。

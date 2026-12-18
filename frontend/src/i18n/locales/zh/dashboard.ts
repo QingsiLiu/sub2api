@@ -200,6 +200,7 @@ export default {
     failedToSave: '保存 API 密钥失败',
     failedToDelete: '删除 API 密钥失败',
     failedToUpdateStatus: '更新 API 密钥状态失败',
+    keyRetiredCannotEnable: '该 API 密钥已随钱包迁移永久停用，无法重新启用；如需在老站继续使用订阅，请新建密钥。',
     clickToChangeGroup: '点击更换分组',
     groupChangedSuccess: '分组更换成功',
     failedToChangeGroup: '更换分组失败',
@@ -392,6 +393,8 @@ export default {
     status: {
       active: '活跃',
       inactive: '已停用',
+      disabled: '已停用',
+      retired: '已迁移停用',
       quota_exhausted: '额度耗尽',
       expired: '已过期'
     }

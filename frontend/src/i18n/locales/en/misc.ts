@@ -474,6 +474,7 @@ export default {
       PAYMENT_DISABLED: 'Payment system is disabled.',
       USER_INACTIVE: 'Your account is disabled.',
       BALANCE_PAYMENT_DISABLED: 'Balance recharge has been disabled.',
+      WALLET_MIGRATED: 'Your wallet has been migrated to geiliapi.com. Balance recharge is closed on the old site; please recharge on the new site.',
       INVALID_AMOUNT: 'Invalid amount.',
       INVALID_INPUT: 'Invalid request.',
       PLAN_NOT_AVAILABLE: 'Plan not found or no longer available.',

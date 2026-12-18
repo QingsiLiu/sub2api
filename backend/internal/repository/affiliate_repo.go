@@ -292,6 +292,9 @@ FROM cleared`, userID)
 			AddTotalRecharged(transferred).
 			Save(txCtx)
 		if err != nil {
+			if isCheckConstraintViolation(err, "users_check") {
+				return service.ErrWalletMigrated.WithCause(err)
+			}
 			return fmt.Errorf("credit user balance by affiliate quota: %w", err)
 		}
 		if affected == 0 {

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"strings"
 	"time"
@@ -38,6 +39,19 @@ func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBi
 		return nil, service.ErrUsageBillingRequestIDRequired
 	}
 
+	result, err := r.applyOnce(ctx, cmd, false)
+	if err != nil && isCheckConstraintViolation(err, "users_check") {
+		// Only bypass the balance write when the user's wallet handoff is
+		// permanently committed (phase='done'). If it is still 'reserved',
+		// keep returning the error so the worker retries after commit/release.
+		if _, done, checkErr := lookupCommittedWalletFlowGeili(ctx, r.db, cmd.UserID); checkErr == nil && done {
+			return r.applyOnce(ctx, cmd, true)
+		}
+	}
+	return result, err
+}
+
+func (r *usageBillingRepository) applyOnce(ctx context.Context, cmd *service.UsageBillingCommand, allowMigratedWalletSkip bool) (_ *service.UsageBillingApplyResult, err error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -104,7 +118,7 @@ func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBi
 			return nil, err
 		}
 	}
-	if err := r.applyUsageBillingEffects(ctx, tx, authoritative, result); err != nil {
+	if err := r.applyUsageBillingEffectsGeili(ctx, tx, authoritative, result, allowMigratedWalletSkip); err != nil {
 		return nil, err
 	}
 	if cmd.SubscriptionID != nil && cmd.SubscriptionAdmissionKey != "" && cmd.SubscriptionAdmissionKey != authoritative.SubscriptionAdmissionKey {
@@ -222,6 +236,10 @@ func (r *usageBillingRepository) applyBatchImageBalanceHold(
 }
 
 func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, tx *sql.Tx, cmd *service.UsageBillingCommand, result *service.UsageBillingApplyResult) error {
+	return r.applyUsageBillingEffectsGeili(ctx, tx, cmd, result, false)
+}
+
+func (r *usageBillingRepository) applyUsageBillingEffectsGeili(ctx context.Context, tx *sql.Tx, cmd *service.UsageBillingCommand, result *service.UsageBillingApplyResult, allowMigratedWalletSkip bool) error {
 	if cmd.SubscriptionAdmissionKey != "" && cmd.SubscriptionID != nil {
 		if err := geilisub.SettleAdmission(ctx, tx, cmd.SubscriptionAdmissionKey, cmd.RequestID, *cmd.SubscriptionID, cmd.APIKeyID, cmd.SubscriptionCost, time.Now()); err != nil {
 			return err
@@ -233,12 +251,38 @@ func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, t
 	}
 
 	if cmd.BalanceCost > 0 {
-		newBalance, sufficient, err := deductUsageBillingBalance(ctx, tx, cmd.UserID, cmd.BalanceCost)
-		if err != nil {
-			return err
+		if allowMigratedWalletSkip {
+			flowID, done, err := lookupCommittedWalletFlowTxGeili(ctx, tx, cmd.UserID)
+			if err != nil {
+				return err
+			}
+			if done {
+				zero := 0.0
+				result.NewBalance = &zero
+				result.BalanceOverdrafted = true
+				slog.Warn("usage_settlement.balance_skipped_wallet_migrated",
+					"user_id", cmd.UserID,
+					"api_key_id", cmd.APIKeyID,
+					"request_id", cmd.RequestID,
+					"balance_cost", cmd.BalanceCost,
+					"wallet_flow", flowID,
+				)
+			} else {
+				newBalance, sufficient, err := deductUsageBillingBalance(ctx, tx, cmd.UserID, cmd.BalanceCost)
+				if err != nil {
+					return err
+				}
+				result.NewBalance = &newBalance
+				result.BalanceOverdrafted = !sufficient
+			}
+		} else {
+			newBalance, sufficient, err := deductUsageBillingBalance(ctx, tx, cmd.UserID, cmd.BalanceCost)
+			if err != nil {
+				return err
+			}
+			result.NewBalance = &newBalance
+			result.BalanceOverdrafted = !sufficient
 		}
-		result.NewBalance = &newBalance
-		result.BalanceOverdrafted = !sufficient
 	}
 
 	// Key 已不存在时跳过其自身的额度/限速计数，其余结算项不受影响。

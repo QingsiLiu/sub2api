@@ -484,6 +484,15 @@ func (s *RedeemService) redeem(ctx context.Context, userID int64, code string, r
 	if err != nil {
 		return nil, fmt.Errorf("get user: %w", err)
 	}
+	if redeemCode.Type == RedeemTypeBalance {
+		migrated, mErr := isUserWalletMigrated(ctx, s.userRepo, userID)
+		if mErr != nil {
+			return nil, fmt.Errorf("check wallet migration: %w", mErr)
+		}
+		if migrated {
+			return nil, ErrWalletMigrated
+		}
+	}
 
 	// 使用数据库事务保证兑换码标记与权益发放的原子性
 	tx, err := s.entClient.Tx(ctx)
