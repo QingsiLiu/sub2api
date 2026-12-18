@@ -1903,6 +1903,8 @@ const editKey = (key: ApiKey) => {
     subscription_id: key.subscription_id ?? null,
     route_preferences: { ...(key.route_preferences ?? {}) },
     status: key.status === 'quota_exhausted' || key.status === 'expired' || key.status === 'disabled' ? 'inactive' : key.status,
+    use_custom_key: false,
+    custom_key: '',
     enable_ip_restriction: hasIPRestriction,
     ip_whitelist: (key.ip_whitelist || []).join('\n'),
     ip_blacklist: (key.ip_blacklist || []).join('\n'),
