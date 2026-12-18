@@ -1,3 +1,15 @@
+## 0.2.29-geili.8（已迁移用户充值/兑换拦截、退役密钥保护与在途/历史超长结算解卡，已上生产）
+
+直接继承生产 `0.2.29-geili.6` 固定 revision `7e46ebae7eeea370f2f2094f484cae66dd0d0237`（364 份既有生产 SQL 迁移逐字节保持一致，零新增或修改迁移；此前直接基于 `geili/main` 构建的 `0.2.29-geili.7`／`fac3ba62b` 因意外带入历史未发布 `.29.2` 变更在 Stage 安全回归被拦、禁止发布），包含一笔前后端修复提交（`539b3095b`）：
+
+- **已迁移用户老站充值/兑换拦截与回调竞态兜底**：余额下单与余额兑换码兑换前置校验 `users.geili_wallet_flow IS NOT NULL` 返回 `403 WALLET_MIGRATED`；`user_repo`/`affiliate_repo` 翻译 `users_check` 为 `ErrWalletMigrated`；支付回调竞态标记 `WALLET_MIGRATED_REVIEW_REQUIRED` 并回 `200 success` 终止重试风暴。
+- **退役 API Key 状态暴露与防重启**：API DTO 新增 `geili_retired`，拦截对退役 Key 的重新启用为 `403 API_KEY_RETIRED`（不再触发 `api_keys_check` 500），允许非启用编辑；前端 `KeysView.vue` 禁用退役 Key 启用按钮与状态下拉，补齐 `keys.status.disabled`/`retired` 词条。
+- **在途结算与历史超长字段解卡**：仅对永久提交迁移（`geili_wallet_flows.phase = 'done'`）用户的在途扣费跳过 `users.balance` 写库并记录审计日志（`reserved` 态继续重试）；`usage_logs` 投递前安全截断超长非财务 `varchar` 图像/元数据字段。
+
+固定 revision `539b3095b51e56cc41933b55910287f6a65e407e`，镜像 `ghcr.io/qingsiliu/sub2api@sha256:ee88112e700e33de01ae5e17ccfdb784faf758fe5ac627f59233cd131e8d03f8`（`geili/main` 已合入 `cf9d7af29`，文档提交不替换生产固定镜像）。候选 CI 首轮 9/9 任务、13/13 门禁通过；同镜像 Stage 全量严格验收零豁免、零性能例外通过（新增 `wallet-guards` 14 项实测、40 项安全加固、15 项 `v0.2.29` 特性、13 组 1,236 项全量功能、80k 直接 Chat `+0.233 ms`/`1.0103`、80k 默认转发 `+3.665 ms`/`1.0039`、蓝绿 40 项含 1,860+s 长 SSE 复测 `-51.732 ms`/`1.0421`、80k A/A 校准第五轮 `-9.214 ms`/`1.0030`，所有原失败均原样归档；契约 72 与 28 项篡改反例拒绝全部通过）。[候选 CI](https://github.com/QingsiLiu/sub2api/actions/runs/50241888576)
+
+2026-12-18 19:46:38 CST（UTC `2026-12-18T11:46:38Z`），固定镜像经 canonical 平滑切入生产蓝色 13103（完整保留同日上线的 Nginx `/api/v1/auth/logout` 32 KiB 缓冲修复与 `upstream-ratio-watch` 管理密钥同步），旧 `.29.6` 自然排空 13 个在途 HTTP 请求后于 19:56:44 退出 0、无 OOM。连续健康 1,404 次全 200；保全 11 项、公网 10 项（含 `POST /api/v1/auth/logout` 200）、364 份生产迁移与双端 HMAC 签名 `ping` 验活全部通过，新版后台独占、重启 0、Go 4 GiB；切流 1 秒内线上全部 3 笔历史卡死结算单（`12334263`、`29060911`、`29103226`）全部自动结算并投递入库，未决 live 计数归 0。预检备份 `/srv/projects/geili-sub2api/.bluegreen/preflight-20261218T114349Z-539b3095`，发布备份 `/srv/projects/geili-sub2api/.bluegreen/20261218T114636Z-539b3095`。[运维报告](https://github.com/QingsiLiu/geili-sub2api/tree/main/docs/reports/wallet-guards-v0229-geili8-release-20261218)
+
 ## 0.2.29-geili.6（旧站迁移扩展：返利余额全额转出、邀请链与历史活跃标记，已上生产）
 
 继承生产 `0.2.29-geili.5` 固定 revision `93c1aafad656f06be9fb81af65712ee93d54f86c`（保留全部 363 份既有生产 SQL 迁移逐字节一致并新增 `290_wallet_handoff_affiliate_geili.sql`，共 364 份），包含一笔前后端与迁移提交（`7e46ebae7`）：
